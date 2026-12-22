@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#070f1c">
+  <title>Ледяной предел — Sever Rally</title>
+  <link rel="icon" href="assets/peak.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="race.js"></script>
+  <script defer src="view.js"></script>
+  <script defer src="ui.js"></script>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+<symbol id="snow" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2M4 10l3-1.1-.4-3.5M20 10l-3-1.1.4-3.5M4 14l3 1.1-.4 3.5M20 14l-3 1.1.4 3.5"/></symbol>
+<symbol id="route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H17a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h9.5"/></symbol>
+<symbol id="car" viewBox="0 0 24 24"><path d="M2 17v-5l2-2 2-5h12l2 5 2 2v5H2Zm2-7h16M5 13.5h2m10 0h2M4 18v1m16-1v1"/></symbol>
+<symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15h8"/></symbol>
+<symbol id="trophy" viewBox="0 0 24 24"><path d="M7 3h10v6a5 5 0 0 1-10 0V3Zm0 2H2q0 7 6 6m9-6h5q0 7-6 6m-4 3v6m-4 1h8"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M2 2H22V16H4V22H2ZM4 4v5h5V4Zm5 5v5h5V9Zm5-5v5h6V4Z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="high" viewBox="0 0 24 24"><path d="M11 5q11 0 11 7t-11 7q-3-7 0-14M2 6h5M2 10h5M2 14h5M2 18h5"/></symbol>
+<symbol id="low" viewBox="0 0 24 24"><path d="M11 5q11 0 11 7t-11 7q-3-7 0-14M2 8l5-2M2 12l5-2M2 16l5-2M2 20l5-2"/></symbol>
+</defs></svg>
+<main id="menu">
+  <div id="cover"></div><canvas id="flakes"></canvas>
+  <header>
+    <div class="brand"><img src="assets/peak.svg" alt="">SEVER<span>RALLY</span></div>
+    <div class="tools">
+      <button id="profile" title="Профиль пилота"><img class="portrait" src="assets/pilot.webp" alt=""><span id="driver">Кирилл</span></button>
+      <i></i>
+      <button class="square" id="sound" aria-label="Звук"><svg><use href="#volume"/></svg></button>
+      <button class="square" id="fullscreen" aria-label="На весь экран"><svg><use href="#full"/></svg></button>
+    </div>
+  </header>
+  <section class="headline">
+    <h1>ЛЕДЯНОЙ<br><span>ПРЕДЕЛ</span></h1>
+    <div class="weather"><svg><use href="#pin"/></svg><span id="region">Хибины</span><i></i><svg><use href="#snow"/></svg><span id="temp">−34°C</span></div>
+  </section>
+  <section class="lower">
+    <div class="grid">
+      <button class="select" id="trackSelect">
+        <img id="trackPic" src="assets/map0.webp" alt="">
+        <span class="label"><svg><use href="#route"/></svg>Трасса</span>
+        <strong id="trackName">Полярный лес</strong>
+        <small id="distance"></small>
+        <svg class="arrow"><use href="#next"/></svg>
+      </button>
+      <button class="select" id="carSelect">
+        <img id="carPic" src="assets/car1.webp" alt="">
+        <span class="label"><svg><use href="#car"/></svg>Автомобиль</span>
+        <strong id="carName">BMW E36</strong>
+        <small id="power"></small>
+        <svg class="arrow"><use href="#next"/></svg>
+      </button>
+      <button class="primary" id="go"><svg><use href="#flag"/></svg>Старт<span class="speedmarks"></span></button>
+    </div>
+    <footer><button id="controls"><svg><use href="#keys"/></svg>Управление</button>
+    <span><svg><use href="#trophy"/></svg>Лучшее время <b id="best">--:--.--</b></span></footer>
+  </section>
+</main>
+<section id="play" hidden>
+  <canvas id="scene"></canvas>
+  <div id="hud">
+    <div class="timer"><b id="time">00:00.00</b><span id="left"></span><div><i id="progress"></i></div></div>
+    <div class="right"><button class="square" id="light" title="Фары (F)"><svg><use href="#low"/></svg></button><button id="stop" class="square" aria-label="Пауза"><svg><use href="#pause"/></svg></button></div>
+    <div id="speedometer"><em id="gear">1</em><b id="kmh">0</b> км/ч</div>
+    <div id="notice"></div>
+    <div id="touch">
+      <button data-key="ArrowLeft" aria-label="Влево">❮</button><button data-key="ArrowRight" aria-label="Вправо">❯</button>
+      <button data-key="ArrowDown">Тормоз</button><button data-key="ArrowUp">Газ</button>
+    </div>
+  </div>
+</section>
+<dialog id="modal"><div id="contents"></div></dialog>
+<input id="upload" type="file" accept="image/*" hidden>
+</body></html>
