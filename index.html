@@ -13,6 +13,7 @@
   <link rel="icon" href="assets/peak.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="race.js"></script>
+  <script defer src="world.js"></script>
   <script defer src="view.js"></script>
   <script defer src="ui.js"></script>
 </head>
@@ -75,7 +76,7 @@
   </section>
 </main>
 <section id="play" hidden>
-  <canvas id="scene"></canvas>
+  <canvas id="world"></canvas><canvas id="scene"></canvas>
   <div id="hud">
     <div class="timer"><b id="time">00:00.00</b><span id="left"></span><div><i id="progress"></i></div></div>
     <div id="guide" hidden><svg><use href="#turn"/></svg><div><b id="turnIn"></b><small id="target"></small></div></div>

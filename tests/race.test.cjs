@@ -17,7 +17,16 @@ for (let map=0; map<3; map++) {
       for(let step=0;step<2000;step++) {
         const bend=race.road[Math.floor(race.z+12)].k;
         const error=-race.x-.58*race.side+bend*race.speed**2*.18;
-        tick(race,race.speed<31?'KeyW':'',error>.25?'KeyD':error<-.25?'KeyA':'');
+        // Brake before curves using the grip and radius ahead. At a fixed
+        // 112 km/h the ice and pass now exceed the tyres' lateral limit.
+        let target=33;
+        for(let distance=0;distance<90;distance+=3){
+          const curvature=Math.abs(race.road[Math.floor(race.z)+distance].k);
+          const safeSquared=7.5*race.track.grip*race.car.grip/(curvature+.00001);
+          target=Math.min(target,Math.sqrt(safeSquared+Math.max(0,distance-12)*10));
+        }
+        tick(race,race.speed<target?'KeyW':race.speed>target+.55?'KeyS':'',
+          error>.25?'KeyD':error<-.25?'KeyA':'');
         if(race.phase!=='run')break;
       }
       assert.equal(race.phase,'finish');
@@ -76,5 +85,56 @@ test('Turn warnings match the road before the finish',()=>{
       assert.ok(note.z<track.length && note.limit>0);
       assert.equal(note.sign,Math.sign(road[note.z].k));
     }
+  }
+});
+test('A turn changes heading before translating the car, with mirrored left and right response',()=>{
+  const right=sim.createRace(0,1);
+  right.phase='run';right.speed=20;
+  const left={...right};
+  tick(right,'KeyD');tick(left,'KeyA');
+  assert.ok(right.yaw>0 && right.courseAngle>0);
+  assert.ok(right.x>0 && right.x<.12);
+  assert.ok(Math.abs(left.x+right.x)<1e-8);
+  assert.ok(Math.abs(left.yaw+right.yaw)<1e-8);
+  const x=right.x;
+  tick(right);
+  assert.ok(right.x>x);
+});
+test('No sideways movement at rest, and a short steering input can be countered',()=>{
+  const r=sim.createRace(0,1);
+  r.phase='run';
+  for(let i=0;i<5;i++)tick(r,'KeyD');
+  assert.equal(r.x,0);assert.equal(r.yaw,0);
+  r.speed=22;
+  tick(r,'KeyD');tick(r,'KeyD');
+  const yaw=r.yaw;
+  for(let i=0;i<7;i++)tick(r,'KeyA');
+  assert.ok(r.yaw<yaw);
+});
+test('Tyre slip increases on the handbrake and decays when released',()=>{
+  const r=sim.createRace(0,1);
+  r.phase='run';r.speed=26;
+  const normal={...r};
+  for(let i=0;i<4;i++){tick(r,'KeyD','Space');tick(normal,'KeyD')}
+  const slip=Math.abs(r.slip);
+  assert.ok(slip>Math.abs(normal.slip)*1.5);
+  for(let i=0;i<7;i++)tick(r);
+  assert.ok(Math.abs(r.slip)<slip*.5);
+});
+test('Steering sensitivity affects small movements and cornering is traction limited',()=>{
+  const r=sim.createRace(0,1);
+  r.phase='run';r.speed=22;r.wheel=.35;
+  const gentle={...r,sensitivity:.65},sharp={...r,sensitivity:1.35};
+  for(let i=0;i<3;i++){tick(gentle);tick(sharp)}
+  assert.ok(sharp.yaw>gentle.yaw*1.6);
+  const ice={...r,track:{...r.track,grip:.7}};
+  for(let i=0;i<6;i++){tick(r,'KeyD');tick(ice,'KeyD')}
+  assert.ok(ice.courseAngle<r.courseAngle);
+});
+test('Road sample advances in one metre steps in world space',()=>{
+  const {road}=sim.createRace(2,1);
+  for(let i=0;i<road.length-1;i++){
+    const a=road[i],b=road[i+1];
+    assert.ok(Math.abs(Math.hypot(b.x-a.x,b.forward-a.forward)-1)<1e-8);
   }
 });

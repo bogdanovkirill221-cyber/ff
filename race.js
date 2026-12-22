@@ -6,9 +6,9 @@ const tracks = [
   {name:'Перевал', region:'Ловозёры', temp:'−19°C', length:3800, width:4, grip:.9, level:'Сложная'}
 ];
 const cars = [
-  {name:'BMW E34', model:'535i', hp:211, acceleration:5, max:49, grip:.93, brake:8.4},
-  {name:'BMW E36', model:'M3', hp:286, acceleration:6.25, max:54, grip:1.04, brake:9.1},
-  {name:'BMW E39', model:'M5', hp:400, acceleration:7.3, max:60, grip:.89, brake:9.5}
+  {name:'BMW E34', model:'535i', hp:211, wheelbase:2.76, acceleration:5, max:49, grip:.93, brake:8.4},
+  {name:'BMW E36', model:'M3', hp:286, wheelbase:2.70, acceleration:6.25, max:54, grip:1.04, brake:9.1},
+  {name:'BMW E39', model:'M5', hp:400, wheelbase:2.83, acceleration:7.3, max:60, grip:.89, brake:9.5}
 ];
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
 function randomSeries(seed) {
@@ -27,7 +27,7 @@ function formatTime(seconds) {
 function course(id) {
   const track=tracks[id], rand=randomSeries(841+id);
   const road=[], objects=[];
-  let x=0, slope=0, y=0;
+  let x=0, slope=0, y=0, forward=0;
   for(let m=0;m<track.length+330;m++){
     const s=Math.max(m-48,0);
     const bend=[
@@ -39,13 +39,13 @@ function course(id) {
     const dx=bend*smooth;
     const dy=[.034*Math.sin(m/71)+.011*Math.sin(m/29),.006*Math.sin(m/90),
       .07*Math.sin(m/59)+.033*Math.sin(m/35)][id];
-    road.push({x,y,dx,dy,k:dx-slope});
-    x+=dx; slope=dx; y+=dy;
+    road.push({x,y,forward,dx:Math.sin(dx),dz:Math.cos(dx),dy,angle:dx,k:dx-slope});
+    x+=Math.sin(dx);forward+=Math.cos(dx);slope=dx;y+=dy;
     if(m%16===0)for(let side of [-1,1])objects.push({z:m,type:'post',x:side*(track.width+.2)});
     if(m%190===29 && m<track.length-30)
       objects.push({z:m,x:(m%380===29?1:-1)*(track.width+2.5),type:'banner'});
-    if(m%65===23 && id!==1)
-      objects.push({z:m,type:'lamp',x:(m%130===23?1:-1)*(track.width+.95)});
+    if(m%54===30 && id!==1)
+      objects.push({z:m,type:'lamp',x:(m%108===30?1:-1)*(track.width+.95)});
     if(m===track.length-5 || (id===1 && m%220===126))
       objects.push({z:m,type:'flare',x:(m%330===14?-1:1)*(track.width+.65)});
     if(m%40===0 && Math.abs(road[m].k)>.0058){
@@ -56,7 +56,7 @@ function course(id) {
       const open=id===1&&side===1 || id===2&&side===-1;
       if(m%7===0 && m>5 && (m%190<20 || m%190>34 || side!==(m%380<190?1:-1))) {
         objects.push({z:m+rand()*2.5,type:'tree',x:side*(track.width+1.9+rand()*1.75),
-          height:(open?3:6)+rand()*(open?2:6),variant:Math.floor(rand()*4)});
+          height:(open?3:5.7)+rand()*(open?3:7.8),variant:Math.floor(rand()*4)});
       }
       if(!open && m%2===0){
         objects.push({z:m+rand()*2,type:'tree',x:side*(track.width+5+rand()*25),
@@ -76,17 +76,19 @@ function course(id) {
     while(m<track.length && road[m].k*sign>.0018){
       peak=Math.max(peak,Math.abs(road[m++].k));
     }
-    if(m-z>12)notes.push({z,sign,limit:Math.min(150,10*Math.round(.36*Math.sqrt(9*track.grip/peak)))});
+    if(m-z>12)notes.push({z,sign,limit:Math.min(150,10*Math.round(.36*Math.sqrt(7.5*track.grip/peak)))});
   }
   return {id,track,road,objects,notes};
 }
 function sample(road,z) {
   const a=road[Math.floor(z)], t=z%1;
-  return {x:a.x+a.dx*t,y:a.y+a.dy*t,dx:a.dx,dy:a.dy,k:a.k};
+  const b=road[Math.floor(z)+1];
+  return {x:a.x+a.dx*t,y:a.y+a.dy*t,forward:a.forward+a.dz*t,dx:a.dx,dy:a.dy,
+    angle:a.angle+(b.angle-a.angle)*t,k:b.k};
 }
 function createRace(map,car){
   return {...course(map),car:cars[car],carId:car,z:0,x:0,speed:0,side:0,steer:0,
-    wheel:0,throttle:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
+    weatherTime:0,wheel:0,sensitivity:1,throttle:0,yaw:0,courseAngle:0,yawRate:0,recovery:0,slip:0,roll:0,load:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
 }
 function drive(r,keys,dt){
   const {track,car}=r;
@@ -96,29 +98,67 @@ function drive(r,keys,dt){
   if(r.phase==='ready'&&gas)r.phase='run';
   if(r.phase!=='run')return;
   r.elapsed+=dt;
-  const dir=r.wheel||Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  const grip=track.grip*car.grip*(handbrake?.69:1);
+  const digital=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  const dir=r.wheel||digital;
   const depth=clamp((Math.abs(r.x)-track.width+.55)/1.3,0,1);
   r.snow=depth>.14;
-  r.steer+=(dir-r.steer)*(1-Math.exp(-dt*(dir?6:9)*grip));
-  const drag=.5+.00165*r.speed*r.speed + depth*(1.9+.38*r.speed);
+  const grip=track.grip*car.grip*(1-.23*depth);
+  const oldSpeed=r.speed;
+  const drag=.36+.00158*r.speed*r.speed + depth*(1.9+.38*r.speed);
   const power=car.acceleration*(1-.18*r.speed/car.max);
   const accel=(brake?-car.brake*grip:handbrake?-6.5:gas*power)-drag;
   r.speed=clamp(r.speed+accel*dt,0,car.max);
+  const v=(oldSpeed+r.speed)*.5;
   r.pitch+=((r.speed>0?accel:0)-r.pitch)*dt*4;
-  r.gear=Math.min(5,1+Math.floor(r.speed/12));
-  r.rpm=900+((r.speed-(r.gear-1)*12)+4*(r.gear-1))/(12+4*(r.gear-1))*5900;
-  // Tyre grip damps lateral motion. Curvature creates outward acceleration v²/R.
-  const k=r.road[Math.floor(r.z)].k;
-  const target=r.steer*Math.min(.55*r.speed,9.3)*grip*(handbrake?1.7:1);
-  r.side+=((target-r.side)*(2.6*grip+depth*1.6)-k*r.speed*r.speed)*dt;
+  const limits=[0,13,23,34,46,61];
+  if(r.gear<5&&r.speed>limits[r.gear])r.gear++;
+  if(r.gear>1&&r.speed<limits[r.gear-1]*.83)r.gear--;
+  const engine=clamp(r.speed/limits[r.gear]*6650+gas*260,860+gas*600,6900);
+  r.rpm+=(engine-r.rpm)*(1-Math.exp(-dt*11));
+  r.load+=((brake||handbrake?0:gas)-r.load)*(1-Math.exp(-dt*8));
+
+  // Bicycle model. The chassis and the velocity vector turn independently.
+  // Limit steering lock at speed, keeping small thumb inputs precise.
+  const steeringTime=!dir?.085:dir*r.steer<0?.075:r.wheel?.095:.18;
+  r.steer+=(dir-r.steer)*(1-Math.exp(-dt/steeringTime));
+  const rack=.46/(1+.0125*v*v)+.014;
+  const wheelAngle=rack*r.steer*r.sensitivity;
+  const cornerForce=11.6*grip*(brake?.82:1);
+  const yawLimit=cornerForce/Math.max(3,v);
+  // A brief return torque after letting go prevents a short key tap
+  // from turning into a long slide. It never steers toward the lane centre.
+  r.recovery=dir||handbrake?1:Math.max(0,r.recovery-dt);
+  const unwind=dir||handbrake?0:clamp(r.yaw*r.recovery*2,-yawLimit*.6,yawLimit*.6)*Math.min(1,v/5);
+  const targetYaw=v*Math.tan(wheelAngle)/car.wheelbase-unwind;
+  const desired=clamp(targetYaw,-yawLimit*1.14,yawLimit*1.14);
+  const yawResponse=(handbrake?6:11)*(.6+.4*grip);
+  r.yawRate+=((handbrake?1.67:1)*desired-r.yawRate)*(1-Math.exp(-dt*yawResponse));
+  if(v>.01)r.yaw+=r.yawRate*dt;
+
+  // Heading is expressed in the moving frame of the road. Side slip builds
+  // under braking and the tyres regain grip progressively on release.
+  const gripTime=(handbrake?.48:.072+v*.0018)/grip;
+  // A stationary wheel may be turned, but it cannot rotate the body.
+  if(v<.01){r.yawRate=0;r.courseAngle=r.yaw}
+  const velocityTurn=clamp((r.yaw+.38*wheelAngle*Math.min(1,v/5)-r.courseAngle)/gripTime,
+    -yawLimit*(handbrake?.58:1),yawLimit*(handbrake?.58:1));
+  r.courseAngle+=velocityTurn*dt;
+  r.slip=r.yaw-r.courseAngle;
+  r.yaw-=r.slip*(1-Math.exp(-dt*(handbrake?.42:2.25)));
+  r.roll+=(-velocityTurn*v*.0023-r.roll)*(1-Math.exp(-dt*5.4));
+
+  const pt=sample(r.road,r.z);
+  r.side=v*Math.sin(r.courseAngle);
   r.x+=r.side*dt;
-  // Snowbank at the outer edge stops a car slipping between adjacent trunks.
+  r.z+=v*Math.cos(r.courseAngle)*dt/(1-pt.k*r.x);
+  const delta=sample(r.road,r.z).angle-pt.angle;
+  r.yaw=clamp(r.yaw-delta,-1.23,1.23);
+  r.courseAngle=clamp(r.courseAngle-delta,-1.22,1.22);
+  // A deep bank arrests sideways travel if the car passes between trunks.
   if(Math.abs(r.x)>track.width+4.4){
     r.x=Math.sign(r.x)*(track.width+4.4);
-    r.side=0;
+    r.courseAngle*=Math.exp(-dt*5);r.yaw*=Math.exp(-dt*4);
   }
-  r.z+=r.speed*dt;
   while(r.first<r.objects.length && r.objects[r.first].z<r.z-2)r.first++;
   for(let i=r.first;i<r.objects.length && r.objects[i].z<r.z+2.5;i++){
     const obj=r.objects[i];

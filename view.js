@@ -1,7 +1,7 @@
 'use strict';
 
 const $=id=>document.getElementById(id);
-const scene=$('scene'),ctx=scene.getContext('2d',{alpha:false});
+const scene=$('scene'),ctx=scene.getContext('2d');
 const photo=new Image();
 const images={};
 function loadPic(name) {
@@ -41,7 +41,7 @@ function billboard(){
   sign=c.canvas;
 }
 photo.onload=billboard;
-const artReady=Promise.all(['pine','road','e34','e36','e39','map0','map1','map2'].map(loadPic)).then(()=>{
+const artReady=Promise.all(['pine','bough','road','e34','e36','e39','map0','map1','map2'].map(loadPic)).then(()=>{
   const pine=keyed(images.pine);
   trees=[0,1,2,3].map(i=>{
     const c=buffer(pine.width/4,pine.height);
@@ -105,7 +105,7 @@ function snowflakes(c,w,h,t,speed,menu=false){
         c.moveTo(x,y);c.lineTo(x+1.3*d,y+1.9*d);
       }else{
         const z=1+(a*34+t*.7+speed.travel)%34;
-        const x=w*.5+(b-.5)*w*20/z,y=h*.35+((d+t*.06)%1-.5)*h*18/z;
+        const x=w*(.5-speed.turn*.29)+(b-.5)*w*20/z,y=h*.35+((d+t*.06)%1-.5)*h*18/z;
         const rush=(speed.v*.006)/z;
         c.moveTo(x,y);c.lineTo(x+(x-w*.5)*rush,y+1+(y-h*.35)*rush);
       }
@@ -412,10 +412,12 @@ function renderRace(r,t){
   const bounce=Math.sin(r.z*1.8)*r.speed*(r.snow?.00018:.000035);
   horizon=H*((W<H?.389:.34)+r.pitch*.002+bounce+shock*.12);
   ox=pt.x+r.x;oy=pt.y+1.63;
-  heading=pt.dx+r.side*.008+shock*.09;tilt=pt.dy*.83;
-  ctx.save();ctx.translate(W/2,H/2);ctx.rotate(r.steer*.012+shock*.075);ctx.scale(1.03,1.03);ctx.translate(-W/2,-H/2);
-  landscape(r);scenery(r,t);dusk(r);
-  snowflakes(ctx,W,H,t,{travel:34000-r.z,v:r.speed});
+  heading=pt.dx+Math.tan(r.yaw)*.98+shock*.09;tilt=pt.dy*.83;
+  ctx.clearRect(0,0,W,H);
+  const immersive=World.draw(r,pt,shock,bounce);
+  ctx.save();ctx.translate(W/2,H/2);ctx.rotate(-r.roll+shock*.075);ctx.scale(1.03,1.03);ctx.translate(-W/2,-H/2);
+  if(!immersive){landscape(r);scenery(r,t);dusk(r)}
+  if(!immersive)snowflakes(ctx,W,H,t,{travel:34000-r.z,v:r.speed,turn:r.yawRate});
   glass(r);
   if(r.phase==='crash')cracks(r);
   ctx.restore();

@@ -13,7 +13,7 @@ button:active{scale:.97}
 button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:3px}
 svg{width:1.28em;height:1.28em;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
 [hidden]{display:none!important}
-#menu,#play,#cover,#flakes,#scene,#hud{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+#menu,#play,#cover,#flakes,#world,#scene,#hud{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 #cover{background:linear-gradient(0deg,#050c16 0%,rgba(4,12,23,.85) 12%,transparent 36%),linear-gradient(90deg,rgba(2,8,19,.52),transparent 54%),linear-gradient(#030a17a3,transparent 24%),url(assets/rally.webp) 50% 33%/cover}
 #flakes{pointer-events:none}
 header,.tools,#profile,.brand,.weather,.label,.primary,footer,footer>*,.square,.right,.actions{display:flex;align-items:center}
@@ -226,4 +226,12 @@ input{background:#091629;border:1px solid var(--rim);border-radius:9px;padding:1
 @media(any-pointer:coarse) and (orientation:landscape){
  #steer i{max-width:23%}
  #notice{top:22%;padding:.4em .8em}
+}
+.sensitivity{display:block;margin:16px 0 20px;font-size:14px}
+.sensitivity span{display:flex;justify-content:space-between}
+.sensitivity output{color:var(--acid);font-variant-numeric:tabular-nums}
+#sensitivity{padding:0;height:26px;margin:6px 0 0;accent-color:var(--acid);cursor:pointer}
+@media(max-height:500px){
+ .sensitivity{margin:8px 0;font-size:12px}
+ #sensitivity{height:20px;margin-top:3px}
 }

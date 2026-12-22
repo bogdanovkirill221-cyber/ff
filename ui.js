@@ -34,10 +34,13 @@ function audioStart(){
   if(!window.AudioContext||muted)return;
   if(music.ac){music.ac.resume();return}
   const ac=music.ac=new AudioContext();
-  music.motor=ac.createGain();music.motor.gain.value=0;music.motor.connect(ac.destination);
+  music.motor=ac.createGain();music.motor.gain.value=0;
+  music.filter=ac.createBiquadFilter();music.filter.frequency.value=350;
+  music.motor.connect(music.filter);music.filter.connect(ac.destination);
   music.osc=[1,2,3].map((n)=>{
     const tone=ac.createOscillator(),gain=ac.createGain();
-    tone.type=n===2?'triangle':'sine';gain.gain.value=.5/n;
+    tone.type=n===1?'triangle':n===2?'sine':'sawtooth';
+    gain.gain.value=n===1?.67:n===2?.35:.155;
     tone.connect(gain);gain.connect(music.motor);tone.start();return tone;
   });
   const noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),channel=noise.getChannelData(0);
@@ -46,6 +49,9 @@ function audioStart(){
   const wind=ac.createBufferSource(),filter=ac.createBiquadFilter();
   music.road=ac.createGain();music.road.gain.value=0;
   filter.frequency.value=750;wind.buffer=noise;wind.loop=true;
+  music.tires=ac.createGain();music.tires.gain.value=0;
+  const rasp=ac.createBiquadFilter();rasp.type='bandpass';rasp.frequency.value=1560;
+  wind.connect(rasp);rasp.connect(music.tires);music.tires.connect(ac.destination);
   wind.connect(filter);filter.connect(music.road);music.road.connect(ac.destination);wind.start();
 }
 function audioUpdate(){
@@ -53,9 +59,14 @@ function audioUpdate(){
   if(!ac)return;
   const on=race&&!paused&&!muted&&['ready','run'].includes(race.phase);
   const t=ac.currentTime;
-  music.motor.gain.setTargetAtTime(on?.1+race.rpm/58000:0,t,.05);
+  music.motor.gain.setTargetAtTime(on?.065+race.rpm/93000+race.load*.091:0,t,.05);
+  music.tires.gain.setTargetAtTime(on?Math.min(.26,Math.abs(race.slip)*.78)*Math.min(1,race.speed/10):0,t,.045);
+  if(on)music.filter.frequency.setTargetAtTime(175+race.rpm*.074+race.load*270,t,.065);
   music.road.gain.setTargetAtTime(on?race.speed*(race.snow?.009:.002):0,t,.08);
-  if(on)music.osc.forEach((o,i)=>o.frequency.setTargetAtTime((race.rpm/20)*(i+1),t,.08));
+  if(on){
+    const pulses=race.rpm*(race.carId===2?4:3)/60;
+    music.osc.forEach((o,i)=>o.frequency.setTargetAtTime(pulses*[.5,1,1.505][i],t,.04));
+  }
 }
 function impact(){
   if(!music.ac||muted)return;
@@ -106,8 +117,20 @@ function choose(isCar){
 }
 $('trackSelect').onclick=()=>choose(false);
 $('carSelect').onclick=()=>choose(true);
+function steeringSettings(){
+  const ratio=clamp(Number(read('sensitivity','100'))||100,65,135);
+  return '<label class="sensitivity"><span>Чувствительность руля <output id="percent">'+ratio+'%</output></span>'+
+    '<input type="range" min="65" max="135" step="5" id="sensitivity" value="'+ratio+'"></label>';
+}
+$('contents').addEventListener('input',event=>{
+  if(event.target.id!=='sensitivity')return;
+  const n=event.target.valueAsNumber;
+  $('percent').textContent=n+'%';
+  if(race)race.sensitivity=n/100;
+  save('sensitivity',n);
+});
 $('controls').onclick=()=>panel('Управление',
-  [['Газ','W / ↑'],['Тормоз','S / ↓'],['Ручник','Пробел'],['Дворники','E'],['Поворот','A D / ← →'],['Ближний / дальний','F'],['Звук','M'],['Заново','R'],['Пауза','Esc / P']].map(([a,b])=>'<div class="keyrow">'+a+'<kbd>'+b+'</kbd></div>').join('')+
+  steeringSettings()+[['Газ','W / ↑'],['Тормоз','S / ↓'],['Ручник','Пробел'],['Дворники','E'],['Поворот','A D / ← →'],['Ближний / дальний','F'],['Звук','M'],['Заново','R'],['Пауза','Esc / P']].map(([a,b])=>'<div class="keyrow">'+a+'<kbd>'+b+'</kbd></div>').join('')+
   '<p class="info">На телефоне веди левым пальцем по рулю. Справа тяни газ вверх для разгона, вниз для сброса. Для скольжения зажми ручник. Время идёт с первого нажатия на газ.</p>');
 $('profile').onclick=()=>{
   let src=photo.src;
@@ -145,6 +168,7 @@ async function start(){
   catch{$('go').removeAttribute('aria-busy');panel('Ошибка загрузки','<p>Обнови страницу, чтобы загрузить графику.</p>');loading=false;return}
   $('go').removeAttribute('aria-busy');
   dismiss();race=createRace(trackId,carId);loading=false;
+  race.sensitivity=clamp(Number(read('sensitivity','100'))||100,65,135)/100;
   $('menu').hidden=true;$('play').hidden=false;$('hud').hidden=false;
   $('wipe').setAttribute('aria-pressed','false');
   lights();audioUpdate();last=performance.now();
@@ -154,7 +178,7 @@ function pauseGame(){
   if(!race||!['ready','run'].includes(race.phase))return;
   if(paused){dismiss();return}
   paused=true;release();audioUpdate();
-  panel('Пауза','<p>'+race.track.name+' · '+race.car.name+'</p><p class="info">'+formatTime(race.elapsed)+' · '+Math.round(race.z)+' м</p>',
+  panel('Пауза','<p>'+race.track.name+' · '+race.car.name+'</p><p class="info">'+formatTime(race.elapsed)+' · '+Math.round(race.z)+' м</p>'+steeringSettings(),
     [['Продолжить',dismiss],['Заново',start],['В меню',menu],[muted?'Включить звук':'Выключить звук',()=>{mute();dismiss()}]]);
 }
 $('stop').onclick=pauseGame;
@@ -209,7 +233,8 @@ function pedal(el,e){
   const rect=el.getBoundingClientRect();
   if(el.id==='steer'){
     const offset=clamp((e.clientX-rect.left)/rect.width*2-1,-1,1);
-    race.wheel=Math.sign(offset)*clamp((Math.abs(offset)-.065)/.77,0,1);
+    const deflection=clamp((Math.abs(offset)-.035)/.81,0,1);
+    race.wheel=Math.sign(offset)*deflection*(.62+.38*deflection);
     el.style.setProperty('--pos',(50+race.wheel*37)+'%');
   }else if(el.id==='gas'){
     // A normal press gives enough thrust to launch. Slide down to feather the gas.
@@ -290,7 +315,7 @@ function frame(now){
       race.crash+=dt;
       if(race.crash>=1.15)endRace(false);
     }
-    advanceGlass(dt);renderRace(race,now*.001);hud();audioUpdate();
+    race.weatherTime+=dt;advanceGlass(dt);renderRace(race,now*.001);hud();audioUpdate();
     if(race.phase==='finish')endRace(true);
   }
   requestAnimationFrame(frame);
