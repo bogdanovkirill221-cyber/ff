@@ -44,7 +44,9 @@ function course(id) {
     if(m%16===0)for(let side of [-1,1])objects.push({z:m,type:'post',x:side*(track.width+.2)});
     if(m%190===29 && m<track.length-30)
       objects.push({z:m,x:(m%380===29?1:-1)*(track.width+2.5),type:'banner'});
-    if(m%165===14 || m===track.length-5)
+    if(m%65===23 && id!==1)
+      objects.push({z:m,type:'lamp',x:(m%130===23?1:-1)*(track.width+.95)});
+    if(m===track.length-5 || (id===1 && m%220===126))
       objects.push({z:m,type:'flare',x:(m%330===14?-1:1)*(track.width+.65)});
     if(m%40===0 && Math.abs(road[m].k)>.0058){
       const sign=Math.sign(road[m].k);
@@ -64,7 +66,19 @@ function course(id) {
   }
   objects.push({type:'finish',x:0,z:track.length});
   objects.sort((a,b)=>a.z-b.z);
-  return {id,track,road,objects};
+  // A pace note marks each sustained change of direction, before the apex.
+  const notes=[];
+  for(let m=5;m<track.length;){
+    const sign=Math.sign(road[m].k);
+    if(Math.abs(road[m].k)<.003){m++;continue}
+    const z=m;
+    let peak=0;
+    while(m<track.length && road[m].k*sign>.0018){
+      peak=Math.max(peak,Math.abs(road[m++].k));
+    }
+    if(m-z>12)notes.push({z,sign,limit:Math.min(150,10*Math.round(.36*Math.sqrt(9*track.grip/peak)))});
+  }
+  return {id,track,road,objects,notes};
 }
 function sample(road,z) {
   const a=road[Math.floor(z)], t=z%1;
@@ -72,30 +86,31 @@ function sample(road,z) {
 }
 function createRace(map,car){
   return {...course(map),car:cars[car],carId:car,z:0,x:0,speed:0,side:0,steer:0,
-    elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
+    wheel:0,throttle:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
 }
 function drive(r,keys,dt){
   const {track,car}=r;
-  const gas=keys.has('KeyW')||keys.has('ArrowUp');
-  const brake=keys.has('KeyS')||keys.has('ArrowDown')||keys.has('Space');
+  const gas=(keys.has('KeyW')||keys.has('ArrowUp'))?1:r.throttle;
+  const brake=keys.has('KeyS')||keys.has('ArrowDown');
+  const handbrake=keys.has('Space');
   if(r.phase==='ready'&&gas)r.phase='run';
   if(r.phase!=='run')return;
   r.elapsed+=dt;
-  const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  const grip=track.grip*car.grip;
+  const dir=r.wheel||Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  const grip=track.grip*car.grip*(handbrake?.69:1);
   const depth=clamp((Math.abs(r.x)-track.width+.55)/1.3,0,1);
   r.snow=depth>.14;
   r.steer+=(dir-r.steer)*(1-Math.exp(-dt*(dir?6:9)*grip));
   const drag=.5+.00165*r.speed*r.speed + depth*(1.9+.38*r.speed);
   const power=car.acceleration*(1-.18*r.speed/car.max);
-  const accel=(brake?-car.brake*grip:gas?power:0)-drag;
+  const accel=(brake?-car.brake*grip:handbrake?-6.5:gas*power)-drag;
   r.speed=clamp(r.speed+accel*dt,0,car.max);
   r.pitch+=((r.speed>0?accel:0)-r.pitch)*dt*4;
   r.gear=Math.min(5,1+Math.floor(r.speed/12));
   r.rpm=900+((r.speed-(r.gear-1)*12)+4*(r.gear-1))/(12+4*(r.gear-1))*5900;
   // Tyre grip damps lateral motion. Curvature creates outward acceleration v²/R.
   const k=r.road[Math.floor(r.z)].k;
-  const target=r.steer*Math.min(.55*r.speed,9.3)*grip;
+  const target=r.steer*Math.min(.55*r.speed,9.3)*grip*(handbrake?1.7:1);
   r.side+=((target-r.side)*(2.6*grip+depth*1.6)-k*r.speed*r.speed)*dt;
   r.x+=r.side*dt;
   // Snowbank at the outer edge stops a car slipping between adjacent trunks.

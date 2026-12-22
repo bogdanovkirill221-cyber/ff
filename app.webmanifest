@@ -1,0 +1,15 @@
+{
+  "name": "Ледяной предел · Sever Rally",
+  "short_name": "Sever Rally",
+  "description": "Зимние гонки с видом из салона BMW",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060c17",
+  "theme_color": "#070f1c",
+  "icons": [
+    {"src":"assets/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"assets/icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

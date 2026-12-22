@@ -73,11 +73,11 @@ $('fullscreen').onclick=async()=>{
   try{
     if(document.fullscreenElement)await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
-  }catch{panel('Полный экран','<p class="info">В этом браузере полноэкранный режим недоступен. Попробуй повернуть устройство или нажать F11.</p>')}
+  }catch{panel('Полный экран','<p class="info">На iPhone открой меню «Поделиться» в Safari и выбери «На экран Домой». На компьютере можно нажать F11.</p>')}
 };
 function dismiss(){
   if(modal.open)modal.close();
-  paused=false;keys.clear();audioUpdate();
+  paused=false;release();audioUpdate();
 }
 function panel(title,body,actions=[],close=true){
   const box=$('contents');
@@ -107,8 +107,8 @@ function choose(isCar){
 $('trackSelect').onclick=()=>choose(false);
 $('carSelect').onclick=()=>choose(true);
 $('controls').onclick=()=>panel('Управление',
-  [['Газ','W / ↑'],['Тормоз','S / ↓ / Пробел'],['Поворот','A D / ← →'],['Ближний / дальний','F'],['Звук','M'],['Заново','R'],['Пауза','Esc / P']].map(([a,b])=>'<div class="keyrow">'+a+'<kbd>'+b+'</kbd></div>').join('')+
-  '<p class="info">На телефоне используй педали и стрелки на экране. Поверни телефон горизонтально для лучшего обзора. Время идёт с первого нажатия на газ.</p>');
+  [['Газ','W / ↑'],['Тормоз','S / ↓'],['Ручник','Пробел'],['Дворники','E'],['Поворот','A D / ← →'],['Ближний / дальний','F'],['Звук','M'],['Заново','R'],['Пауза','Esc / P']].map(([a,b])=>'<div class="keyrow">'+a+'<kbd>'+b+'</kbd></div>').join('')+
+  '<p class="info">На телефоне веди левым пальцем по рулю. Справа тяни газ вверх для разгона, вниз для сброса. Для скольжения зажми ручник. Время идёт с первого нажатия на газ.</p>');
 $('profile').onclick=()=>{
   let src=photo.src;
   panel('Профиль пилота','<div class="identity"><img class="portrait" id="preview" alt=""><button class="change" id="change">Выбрать фото</button></div><input id="pilot" aria-label="Имя пилота" maxlength="16"><p class="info" id="local">Фото в меню, на баннерах и на финише. Изменения сохраняются только в этом браузере.</p>',
@@ -140,11 +140,13 @@ function menu(){
 }
 async function start(){
   if(loading)return;
-  loading=true;audioStart();
+  loading=true;audioStart();$('go').setAttribute('aria-busy','true');
   try{await artReady}
-  catch{panel('Ошибка загрузки','<p>Обнови страницу, чтобы загрузить графику.</p>');loading=false;return}
+  catch{$('go').removeAttribute('aria-busy');panel('Ошибка загрузки','<p>Обнови страницу, чтобы загрузить графику.</p>');loading=false;return}
+  $('go').removeAttribute('aria-busy');
   dismiss();race=createRace(trackId,carId);loading=false;
   $('menu').hidden=true;$('play').hidden=false;$('hud').hidden=false;
+  $('wipe').setAttribute('aria-pressed','false');
   lights();audioUpdate();last=performance.now();
 }
 $('go').onclick=start;
@@ -167,7 +169,7 @@ function endRace(win){
   if(win)$('finishPhoto').src=photo.src;
 }
 function release(){
-  keys.clear();document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'));
+  keys.clear();for(const el of fingers.keys())lift(el);
 }
 function blurGame(){
   release();if(!paused)pauseGame();
@@ -190,27 +192,87 @@ addEventListener('keydown',e=>{
   if(k.startsWith('Arrow')||k==='Space'||k==='Escape')e.preventDefault();
   if(e.repeat)return;
   keys.add(k);
+  if(k==='KeyE')$('wipe').click();
   if(k==='KeyF')$('light').click();
   if(k==='KeyR')start();
   if(k==='Escape'||k==='KeyP')pauseGame();
 });
 addEventListener('keyup',e=>keys.delete(e.code));
-for(const button of document.querySelectorAll('[data-key]')){
-  button.onpointerdown=e=>{
-    e.preventDefault();button.setPointerCapture(e.pointerId);
-    keys.add(button.dataset.key);button.classList.add('down');
-  };
-  button.onlostpointercapture=button.onpointercancel=()=>{
-    keys.delete(button.dataset.key);button.classList.remove('down');
+const fingers=new Map();
+addEventListener('resize',()=>{
+  if(!race)return;
+  release();
+  if(paused||modal.open)renderRace(race,performance.now()/1000);
+});
+function pedal(el,e){
+  if(!race)return;
+  const rect=el.getBoundingClientRect();
+  if(el.id==='steer'){
+    const offset=clamp((e.clientX-rect.left)/rect.width*2-1,-1,1);
+    race.wheel=Math.sign(offset)*clamp((Math.abs(offset)-.065)/.77,0,1);
+    el.style.setProperty('--pos',(50+race.wheel*37)+'%');
+  }else if(el.id==='gas'){
+    // A normal press gives enough thrust to launch. Slide down to feather the gas.
+    race.throttle=clamp((rect.bottom-e.clientY)/rect.height*1.52,.1,1);
+    el.style.setProperty('--power',race.throttle*100+'%');
+  }
+}
+function lift(el){
+  fingers.delete(el);
+  el.classList.remove('down');
+  if(el.id==='steer'){
+    if(race)race.wheel=0;
+    el.style.removeProperty('--pos');
+  }else if(el.id==='gas'){
+    if(race)race.throttle=0;
+    el.style.removeProperty('--power');
+  }else keys.delete(el.dataset.key);
+}
+for(const button of document.querySelectorAll('#touch button')){
+  button.addEventListener('pointerdown',e=>{
+    if(!race||paused||fingers.has(button)||race.phase==='crash')return;
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    fingers.set(button,e.pointerId);
+    if(button.dataset.key)keys.add(button.dataset.key);
+    button.classList.add('down');pedal(button,e);
+  });
+  button.onpointermove=e=>{if(fingers.get(button)===e.pointerId)pedal(button,e)};
+  button.onlostpointercapture=button.onpointerup=button.onpointercancel=e=>{
+    if(fingers.get(button)===e.pointerId)lift(button);
   };
 }
+$('play').addEventListener('contextmenu',e=>e.preventDefault());
+$('wipe').onclick=()=>{
+  race.wipers=!race.wipers;
+  $('wipe').setAttribute('aria-pressed',race.wipers);
+};
+function advanceGlass(dt){
+  if(race.wipers || race.wipe>0){
+    race.wipe+=dt/1.26;
+    if(race.wipe>=1)race.wipe=0;
+    if(race.wipe>.48)race.wet=0;
+  }
+  race.wet=Math.min(1,race.wet+dt*(.036+race.speed*.001));
+}
+function directions(){
+  const note=race.notes.find(n=>n.z>race.z-4);
+  const meters=note?Math.max(0,Math.round(note.z-race.z)):Infinity;
+  $('guide').hidden=meters>190;
+  if($('guide').hidden)return;
+  $('guide').classList.toggle('left',note.sign<0);
+  $('guide').classList.toggle('slow',meters<75 && race.speed*3.6>note.limit);
+  $('turnIn').textContent=meters+' м';
+  $('target').textContent='~ '+note.limit+' км/ч';
+}
 function hud(){
+  directions();
   $('time').textContent=formatTime(race.elapsed);
   $('left').textContent=Math.ceil(race.track.length-race.z)+' м';
   $('progress').style.width=race.z/race.track.length*100+'%';
   $('gear').textContent=race.gear;
   $('kmh').textContent=Math.round(race.speed*3.6);
-  $('notice').textContent=race.phase==='ready'?(matchMedia('(any-pointer:coarse)').matches?'Нажми «Газ»':'W / ↑  —  Газ'):
+  $('notice').textContent=race.phase==='ready'?(getComputedStyle($('touch')).display!=='none'?'Потяни газ вверх':'W / ↑  —  Газ'):
     race.snow?'Рыхлый снег':race.track.length-race.z<150?'Финиш близко':'';
 }
 const flakes=$('flakes').getContext('2d');
@@ -228,7 +290,7 @@ function frame(now){
       race.crash+=dt;
       if(race.crash>=1.15)endRace(false);
     }
-    renderRace(race,now*.001);hud();audioUpdate();
+    advanceGlass(dt);renderRace(race,now*.001);hud();audioUpdate();
     if(race.phase==='finish')endRace(true);
   }
   requestAnimationFrame(frame);

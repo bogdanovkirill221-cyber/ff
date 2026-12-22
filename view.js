@@ -51,7 +51,12 @@ const artReady=Promise.all(['pine','road','e34','e36','e39','map0','map1','map2'
     c.fillStyle='rgba(2,12,29,.46)';c.fillRect(0,0,pine.width,pine.height);
     return c.canvas;
   });
-  dashboards=['e34','e36','e39'].map(name=>keyed(images[name]));
+  dashboards=['e34','e36','e39'].map(name=>{
+    const panel=keyed(images[name]),c=panel.getContext('2d');
+    c.globalCompositeOperation='source-atop';
+    c.fillStyle='#02030891';c.fillRect(0,0,panel.width,panel.height);
+    return panel;
+  });
   const c=buffer(256,256);
   const g=c.createRadialGradient(128,128,0,128,128,128);
   g.addColorStop(0,'#fff');g.addColorStop(.045,'#fff9b7');g.addColorStop(.1,'#ff5520dc');
@@ -68,7 +73,7 @@ const artReady=Promise.all(['pine','road','e34','e36','e39','map0','map1','map2'
   for(let i=0;i<v.length;i+=4){
     const lateral=Math.abs(((i/4)%2048)-1024);
     const packed=clamp((338-lateral)/55,0,1);
-    const intensity=(v[i+1]-166)*1.6+190-packed*15;
+    const intensity=(v[i+1]-166)*1.08+192-packed*10;
     v[i]=intensity;v[i+1]=intensity+4;v[i+2]=intensity+9;
   }
   t.putImageData(surface,0,0);
@@ -80,7 +85,7 @@ const artReady=Promise.all(['pine','road','e34','e36','e39','map0','map1','map2'
 });
 let W,H,F,horizon,ox,oy,heading,tilt;
 function resize(){
-  const ratio=Math.min(devicePixelRatio,1500/innerWidth,1000/innerHeight);
+  const ratio=Math.min(devicePixelRatio,matchMedia('(any-pointer:coarse)').matches?1.45:2,1500/innerWidth,1000/innerHeight);
   W=scene.width=Math.round(innerWidth*ratio);
   H=scene.height=Math.round(innerHeight*ratio);
   F=Math.min(W*.87,Math.max(W*.66,H*.81));
@@ -139,14 +144,14 @@ function landscape(r){
   ctx.beginPath();ctx.rect(0,edge,W,H-edge);ctx.clip();
   // The headlight mask multiplies the snow texture, keeping the ruts visible.
   const far=project(r,r.z+(r.high?98:27)).y;
-  const beamY=horizon+F*.16;
+  const beamY=horizon+(W<H?H*.165:Math.min(F*.145,H*.17));
   ctx.translate(W*.5,beamY);
-  ctx.scale(F*(r.high?.82:.87),Math.max(25,beamY-far)*1.03);
+  ctx.scale(F*(r.high?.72:.69),Math.max(25,beamY-far)*1.03);
   const light=ctx.createRadialGradient(0,0,0,0,0,1);
   light.addColorStop(0,r.high?'#ffffff':'#fff6df');
   light.addColorStop(.52,r.high?'#fffdf3':'#f1e5d6');
   light.addColorStop(.87,r.high?'#dce4ec':'#9397a0');
-  light.addColorStop(1,['#364f77','#3c5a74','#cbabba'][r.id]);
+  light.addColorStop(1,['#273344','#305269','#cbabba'][r.id]);
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=light;ctx.fillRect(-6,-8,12,16);
   ctx.restore();
@@ -156,7 +161,7 @@ function scenery(r,t){
   while(end<r.objects.length && r.objects[end].z<r.z+205)end++;
   for(let i=end-1;i>=r.first;i--){
     const obj=r.objects[i],d=obj.z-r.z;
-    if(d<.6)continue;
+    if(d<.6 || obj.type==='lamp')continue;
     const p=project(r,obj.z),s=p.scale,x=p.x+obj.x*s;
     if(x<-6*s||x>W+6*s)continue;
     const y=p.y;
@@ -206,6 +211,128 @@ function scenery(r,t){
   }
   ctx.globalAlpha=1;
 }
+// Atmosphere is applied to the world alone so that instruments stay readable.
+function dusk(r) {
+  const falloff=ctx.createLinearGradient(0,0,0,H*.69);
+  const dark=r.id===0;
+  falloff.addColorStop(0,dark?'#02050bf5':'#06091468');
+  falloff.addColorStop(.38,dark?'#090e17d9':'#06091424');
+  falloff.addColorStop(.55,dark?'#131a23a3':'#06091426');
+  falloff.addColorStop(.72,dark?'#0c101536':'#06091409');
+  falloff.addColorStop(1,'#04070d6b');
+  ctx.fillStyle=falloff;ctx.fillRect(0,0,W,H);
+  if(dark&&r.high){
+    ctx.save();ctx.translate(W/2,horizon);ctx.scale(.45*W,.13*H);
+    const beam=ctx.createRadialGradient(0,0,0,0,0,1);
+    beam.addColorStop(0,'#ebe6cd41');beam.addColorStop(1,'#fffae600');
+    ctx.fillStyle=beam;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
+  for(let i=r.first;i<r.objects.length;i++){
+    const o=r.objects[i],d=o.z-r.z;
+    if(d>145)break;
+    if(o.type!=='lamp'||d<1.6)continue;
+    const {x,y,scale:s}=project(r,o.z);
+    const u=x+o.x*s,head=x+o.x*.52*s,v=y-5.8*s;
+    if(head<-s*3||head>W+3*s)continue;
+    ctx.save();ctx.globalAlpha=clamp((145-d)/72,0,1);
+    ctx.strokeStyle='#121519';ctx.lineWidth=Math.max(1,s*.115);ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(u,y);ctx.lineTo(u,v+s*.8);ctx.quadraticCurveTo(u,v-s*.3,head,v);ctx.stroke();
+    ctx.fillStyle='#252121';ctx.fillRect(head-s*.32,v-s*.15,s*.64,.21*s);
+    ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha*=r.id===0?1:.52;
+    const pool=(x,y,w,h,bright,dim)=>{
+      ctx.save();ctx.translate(x,y);ctx.scale(w,h);
+      const grad=ctx.createRadialGradient(0,0,0,0,0,1);
+      grad.addColorStop(0,bright);grad.addColorStop(.39,dim);grad.addColorStop(1,'#ff994400');
+      ctx.fillStyle=grad;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    };
+    pool(head,y,s*7,s*.82,'#e69b538b','#b873352b');
+    pool(head,v+s*2,s*5.6,s*5.6,'#eeaa553f','#faad4a21');
+    pool(head,v,s*2.8+10,s*2.45+10,'#ffc471e8','#f295322f');
+    pool(head,v,s*9+10,s*.17,'#ffda967c','#e9973920');
+    ctx.fillStyle='#fff9de';ctx.fillRect(head-s*.27,v,s*.54,Math.max(1,s*.095));
+    ctx.restore();
+  }
+  const shade=ctx.createRadialGradient(W/2,H*.42,H*.10,W/2,H*.42,Math.max(W*.56,H*.62));
+  shade.addColorStop(0,'#00000000');shade.addColorStop(1,'#00040caa');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+}
+
+function glass(r){
+  const w=W,h=H,portrait=h>w;
+  const foot=portrait?.61:.59;
+  const phase=r.wipe;
+  const angle=(1-Math.cos(phase*Math.PI*2))*.93;
+  const span=portrait?w*.68:Math.min(w*.37,h*.68);
+  const base=h*foot;
+  // Droplets persist outside the swept arcs. Each blade clears a moving sector.
+  ctx.save();
+  for(let i=0;i<flecks.length;i++){
+    const [a,b,size]=flecks[i],x=a*w,y=b*base;
+    let visible=true;
+    for(const pivot of [.53,.89]){
+      const dx=pivot*w-x,dy=base-y;
+      if(dx*dx+dy*dy<span*span && Math.atan2(dy,dx)<angle+.045)visible=false;
+    }
+    if(!visible || ((i%10+.5)>r.wet*10 && y>h*.16 && a>.13 && a<.94))continue;
+    const radius=(.4+size*size*1.95)*Math.min(1.5,h/610);
+    ctx.fillStyle='#0a111c5c';ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#caddf46b';ctx.fillRect(x-radius*.65,y+radius*.12,radius*.92,.66);
+  }
+  for(const pivot of [.53,.89]){
+    ctx.save();ctx.translate(w*pivot,base);ctx.rotate(angle);
+    ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#090c0f';
+    ctx.lineWidth=Math.max(3,span*.017);
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-span*.35,-span*.07);ctx.lineTo(-span*.63,-span*.07);ctx.stroke();
+    ctx.lineWidth=Math.max(4,span*.023);ctx.beginPath();ctx.moveTo(-span*.26,-span*.07);ctx.lineTo(-span,-span*.07);ctx.stroke();
+    ctx.strokeStyle='#46515d';ctx.lineWidth=.85;ctx.stroke();ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Render a small rearward view using the same road, posts and passing trees.
+const rear=buffer(300,88);
+function mirrors(r){
+  if(W<H*.95)return;
+  const c=rear;
+  const sky=c.createLinearGradient(0,0,0,88);
+  sky.addColorStop(0,'#070e1c');sky.addColorStop(.48,'#465668');sky.addColorStop(1,'#132233');
+  c.fillStyle=sky;c.fillRect(0,0,300,88);
+  const rearX=d=>{
+    const pt=sample(r.road,Math.max(0,r.z-d));
+    return 150+(pt.x-ox+heading*Math.min(d,r.z))*127/d;
+  };
+  c.fillStyle='#6572827d';
+  for(let i=1;i<50;i++){
+    const d=175/i,u=rearX(d),offset=127*r.track.width/d;
+    c.fillRect(u-offset,33+i,offset*2,1.3);
+  }
+  for(let j=0;j<20;j++){
+    const d=4+3.5*j+r.z%3.5;
+    const u=rearX(d),s=127/d;
+    for(const side of [-1,1]){
+      const x=u+side*s*(r.track.width+2);
+      c.fillStyle='#f8b587';c.fillRect(x,33,1,s*.5);
+    }
+  }
+  for(let i=Math.max(0,r.first-210);i<r.first;i++){
+    const o=r.objects[i],d=r.z-o.z;
+    if(o.type!=='tree'||d>86 || d<2)continue;
+    const size=o.height*127/d,u=rearX(d)+o.x*127/d;
+    if(u<-.25*size||u>300+.25*size)continue;
+    c.drawImage(trees[o.variant],u-size*.22,33+175/d-size,size*.44,size);
+  }
+  const mirror=(x,y,w,h,side)=>{
+    ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,h*.22);
+    ctx.lineWidth=h*.29;ctx.strokeStyle='#07090d';ctx.stroke();ctx.clip();
+    ctx.drawImage(c.canvas,0,0,side?145:300,88,x,y,w,h);
+    ctx.fillStyle='#13203154';ctx.fillRect(x,y,w,h);ctx.restore();
+  };
+  const size=Math.min(W*.166,H*.345);
+  mirror(W*.643,H*.146,size,size*.24,false);
+  mirror(W*.012,H*.443,size*.43,size*.21,true);
+}
+
 const interiors=[
   {x:334,y:346,r:181,dials:[294,384,239,38],path:'M162 295 L239 298 Q334 269 421 298 L510 300 510 355 419 350 403 421 261 421 245 349 161 354Z'},
   {x:357,y:342,r:169,dials:[319,397,245,34],path:'M196 332 Q212 315 287 296 Q349 258 424 294 L516 328 521 364 441 363 385 422 332 422 270 363 197 370Z'},
@@ -232,8 +359,8 @@ function gauge(x,y,r,value,limit,tach){
 }
 function cabin(r,shock){
   const c=interiors[r.carId],img=dashboards[r.carId], [a,b,y,rad]=c.dials;
-  const h=Math.max(H*.81,Math.min(W*.54,H*.86)),w=Math.max(W*1.01,h*1.77);
-  ctx.save();ctx.translate((W-w)*.5,H*.249+shock*H*.016);
+  const h=H*(W<H?.75:.81),w=Math.max(W*1.01,h*1.58);
+  ctx.save();ctx.translate((W-w)*.5,H*(W<H?.317:.224)+shock*H*.016);
   ctx.scale(w/750,h/422);
   // Extend the A-pillar beyond the viewport in tall layouts.
   const edge=[79,78,100][r.carId];
@@ -242,7 +369,10 @@ function cabin(r,shock){
   ctx.restore();
   ctx.drawImage(img,0,0,750,422);
   if(photo.naturalWidth){
-    ctx.save();ctx.translate(656,225);ctx.rotate(.105);
+    ctx.save();const portrait=W<H;
+    const pos=portrait?375+W/w*375-42:Math.min(596,375+W/w*226);
+    ctx.translate(pos,portrait?188:204);ctx.rotate(.08);
+    if(portrait)ctx.scale(.61,.61);
     ctx.fillStyle='#0c131dc9';ctx.fillRect(-2,1,55,61);
     ctx.fillStyle='#d2d3cd';ctx.fillRect(-3,-3,54,59);
     ctx.drawImage(photo,0,0,48,48);
@@ -280,13 +410,18 @@ function renderRace(r,t){
   const pt=sample(r.road,r.z);
   const shock=r.phase==='crash'?Math.sin(r.crash*37)*Math.exp(-r.crash*4):0;
   const bounce=Math.sin(r.z*1.8)*r.speed*(r.snow?.00018:.000035);
-  horizon=H*(.335+r.pitch*.002+bounce+shock*.12);
+  horizon=H*((W<H?.389:.34)+r.pitch*.002+bounce+shock*.12);
   ox=pt.x+r.x;oy=pt.y+1.63;
   heading=pt.dx+r.side*.008+shock*.09;tilt=pt.dy*.83;
   ctx.save();ctx.translate(W/2,H/2);ctx.rotate(r.steer*.012+shock*.075);ctx.scale(1.03,1.03);ctx.translate(-W/2,-H/2);
-  landscape(r);scenery(r,t);
+  landscape(r);scenery(r,t);dusk(r);
   snowflakes(ctx,W,H,t,{travel:34000-r.z,v:r.speed});
+  glass(r);
   if(r.phase==='crash')cracks(r);
   ctx.restore();
   cabin(r,shock);
+  const roof=ctx.createLinearGradient(0,0,0,H*.19);
+  roof.addColorStop(0,'#040609');roof.addColorStop(.31,'#040609ee');roof.addColorStop(1,'#04060900');
+  ctx.fillStyle=roof;ctx.fillRect(0,0,W,H*.19);
+  mirrors(r);
 }

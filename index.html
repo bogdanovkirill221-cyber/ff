@@ -3,8 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#070f1c">
   <title>Ледяной предел — Sever Rally</title>
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="icon" href="assets/peak.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="race.js"></script>
@@ -28,6 +33,8 @@
 <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 <symbol id="high" viewBox="0 0 24 24"><path d="M11 5q11 0 11 7t-11 7q-3-7 0-14M2 6h5M2 10h5M2 14h5M2 18h5"/></symbol>
+<symbol id="wiper" viewBox="0 0 24 24"><path d="M2 7q10-6 20 0l-4 11q-6-2-12 0ZM12 17l-5-7m0 0 1-1m-1 1-1 1M9 21h6"/></symbol>
+<symbol id="turn" viewBox="0 0 24 24"><path d="M5 21v-6q0-8 9-8h6m-5-5 5 5-5 5"/></symbol>
 <symbol id="low" viewBox="0 0 24 24"><path d="M11 5q11 0 11 7t-11 7q-3-7 0-14M2 8l5-2M2 12l5-2M2 16l5-2M2 20l5-2"/></symbol>
 </defs></svg>
 <main id="menu">
@@ -71,12 +78,15 @@
   <canvas id="scene"></canvas>
   <div id="hud">
     <div class="timer"><b id="time">00:00.00</b><span id="left"></span><div><i id="progress"></i></div></div>
-    <div class="right"><button class="square" id="light" title="Фары (F)"><svg><use href="#low"/></svg></button><button id="stop" class="square" aria-label="Пауза"><svg><use href="#pause"/></svg></button></div>
+    <div id="guide" hidden><svg><use href="#turn"/></svg><div><b id="turnIn"></b><small id="target"></small></div></div>
+    <div class="right"><button class="square" id="wipe" aria-pressed="false" aria-label="Дворники" title="Дворники (E)"><svg><use href="#wiper"/></svg></button><button class="square" id="light" aria-label="Переключить фары" title="Фары (F)"><svg><use href="#low"/></svg></button><button id="stop" class="square" aria-label="Пауза"><svg><use href="#pause"/></svg></button></div>
     <div id="speedometer"><em id="gear">1</em><b id="kmh">0</b> км/ч</div>
     <div id="notice"></div>
     <div id="touch">
-      <button data-key="ArrowLeft" aria-label="Влево">❮</button><button data-key="ArrowRight" aria-label="Вправо">❯</button>
-      <button data-key="ArrowDown">Тормоз</button><button data-key="ArrowUp">Газ</button>
+      <button id="steer" aria-label="Руль, веди пальцем влево и вправо"><svg><use href="#next"/></svg><i></i><svg><use href="#next"/></svg></button>
+      <button id="hand" data-key="Space"><b>Ⓟ</b>Ручник</button>
+      <button id="brake" data-key="ArrowDown"><b>⌄</b>Тормоз</button>
+      <button id="gas" aria-label="Газ, тяни вверх для разгона"><i></i><span>Газ</span></button>
     </div>
   </div>
 </section>

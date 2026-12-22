@@ -94,14 +94,6 @@ input{background:#091629;border:1px solid var(--rim);border-radius:9px;padding:1
 #speedometer{bottom:4%;right:4%;display:flex;align-items:baseline;gap:.5em;text-shadow:0 2px 8px #000;font:italic clamp(12px,1.3vw,24px) Race}
 #gear{background:var(--acid);color:black;padding:.16em .5em;border-radius:5px;text-shadow:none}
 #kmh{font:italic 3.2em Race}
-#touch{display:none;position:absolute;bottom:5%;left:3%;right:3%;gap:10px}
-#touch button{width:clamp(60px,10vw,110px);height:clamp(62px,13vh,120px);background:#0b1528b8;border:1px solid #fff6;border-radius:16px;touch-action:none;font-size:21px}
-#touch button:nth-child(3){margin-left:auto;font-size:13px}
-#touch button:last-child{background:#bafd36dd;font-weight:800;color:#0b1621;font-size:16px}
-#touch button.down{background:#fff;color:black}
-@media(any-pointer:coarse),(max-width:720px){
- #touch{display:flex}#speedometer{bottom:auto;top:4%;left:50%;right:auto;transform:translateX(-50%)}#kmh{font-size:2em}
-}
 .finish{text-align:center}
 .finish img{width:130px;border-radius:50%;aspect-ratio:1;object-fit:cover;border:4px solid var(--acid);margin-bottom:20px}
 .finish h3{font-size:clamp(24px,4vw,42px);color:var(--acid);margin:8px 0}
@@ -126,7 +118,6 @@ input{background:#091629;border:1px solid var(--rim);border-radius:9px;padding:1
  .primary{grid-column:span 2;height:8vh;font-size:3.6vh;border-radius:10px}
  footer{margin-top:2.2vh;font-size:min(2.8vw,1.45vh)}
  .timer{font-size:10px}.timer span{display:block}.right{gap:6px}
- #speedometer{left:52%}#touch{gap:5px}#touch button{width:20vw}
 }
 @media(max-height:520px) and (orientation:landscape){
  .select,.primary{border-radius:8px;height:20vh}.label{font-size:1.95vh}.select small{font-size:2.35vh}
@@ -154,4 +145,85 @@ input{background:#091629;border:1px solid var(--rim);border-radius:9px;padding:1
 }
 @media(min-aspect-ratio:17/10){
  #cover{background-position:center,center,center,center -5vh;background-size:cover,cover,cover,100% 100%}
+}
+
+/* Driving HUD and two-thumb controls */
+:root{--safe-l:max(3vw,env(safe-area-inset-left));--safe-r:max(3vw,env(safe-area-inset-right));--safe-t:max(2.5vh,env(safe-area-inset-top));--safe-b:max(4vh,env(safe-area-inset-bottom))}
+#play{touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none}
+#guide{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.45em;font-size:clamp(14px,1.52vw,22px);text-shadow:0 2px 6px black}
+#guide svg{height:1.75em;width:1.75em;color:var(--acid);stroke-width:2}
+#guide.left svg{transform:scaleX(-1)}
+#guide small{display:block;color:#cad3df;font-size:.68em;margin-top:.16em}
+#guide.slow svg,#guide.slow small{color:#ff994e}
+#guide,.right,.timer{top:var(--safe-t)}
+.timer{left:var(--safe-l);background:linear-gradient(90deg,#06101bbc,transparent);border:none;min-width:16vw;padding:.25em 0}
+.right{right:var(--safe-r)}
+.right .square{background:#0309118c;border-radius:50%;min-width:40px}
+#wipe[aria-pressed=true]{color:var(--acid);border-color:var(--acid)}
+#speedometer{left:var(--safe-l);right:auto;top:auto;bottom:var(--safe-b);transform:none}
+#notice{top:20%;font:600 clamp(12px,1.25vw,18px) Mont;color:#f5f8ff;background:#0207109e;border-radius:30px;padding:.56em .95em}
+#notice:empty,#touch{display:none}
+@media(any-pointer:coarse),(max-width:720px){
+  header,.lower{left:max(var(--margin),var(--safe-l));right:max(var(--margin),var(--safe-r))}
+  header{top:max(3.5%,env(safe-area-inset-top))}
+  .lower{bottom:max(3%,env(safe-area-inset-bottom))}
+  #touch{position:absolute;display:flex;bottom:var(--safe-b);left:var(--safe-l);right:var(--safe-r);align-items:flex-end;gap:clamp(6px,1.25vw,15px);--size:clamp(55px,min(9vw,18vh),98px);--gas-h:clamp(105px,36vh,224px)}
+  #touch button{color:#fff;font:700 clamp(10px,1.4vw,16px) Mont;letter-spacing:.015em;text-shadow:0 1px 3px #000;width:var(--size);height:var(--size);position:relative;background:linear-gradient(155deg,#3144598c,#040913bc);border:1px solid #e3f0ff66;border-radius:clamp(14px,2.1vw,22px);touch-action:none;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;transition:background .1s}
+  #touch button:active{scale:1}
+  #touch b{font:500 1.8em/1 Mont}
+  #touch #hand{margin-left:auto}
+  #touch #brake.down,#touch #hand.down{background:#a5342ec9;border-color:#ffc8ac}
+  #touch #steer{flex-direction:row;justify-content:space-between;width:min(34vw,320px);height:var(--size);padding:0 .7em;border-radius:50px}
+  #steer svg{width:1.5em;height:1.5em;pointer-events:none}
+  #steer svg:first-child{transform:rotate(180deg)}
+  #steer:before{content:'';position:absolute;left:15%;right:15%;top:calc(50% - 1px);height:2px;background:#b8d7f155}
+  #steer i{position:absolute;left:var(--pos,50%);top:50%;transform:translate(-50%,-50%);height:65%;aspect-ratio:1;border:1px solid var(--acid);border-radius:50%;background:#344324;display:grid;place-items:center;pointer-events:none}
+  #steer i:after{content:'';width:12%;height:34%;border-left:2px solid var(--acid);border-right:2px solid var(--acid)}
+  #touch #steer.down,#touch #gas.down{border-color:var(--acid)}
+  #touch #gas{height:var(--gas-h);background:linear-gradient(180deg,#c0fc3536,#1628089c);border-color:#c0fc359c;overflow:hidden;justify-content:flex-end;padding-bottom:1em}
+  #gas:before{content:'';position:absolute;bottom:0;left:0;right:0;height:var(--power,0);background:linear-gradient(0deg,#648b24b0,#bdfd35aa)}
+  #gas i{position:absolute;top:11%;bottom:28%;width:4px;border-radius:10px;background:#e6ffa883}
+  #gas i:after{content:'';position:absolute;left:50%;bottom:var(--power,12%);transform:translate(-50%,50%);height:9px;width:calc(var(--size)*.5);border-radius:10px;background:var(--acid);box-shadow:0 2px 7px #1221098a}
+  #gas span{position:relative}
+  #speedometer{bottom:calc(var(--safe-b) + clamp(55px,min(9vw,18vh),98px) + 10px);font-size:clamp(10px,1.45vw,18px)}
+  #kmh{font-size:2.45em}
+  #touch *{touch-action:none}
+  .right{gap:7px}
+  .timer{font-size:clamp(10px,1.4vw,15px)}
+  .timer b{font-size:1.38em}
+  #guide{font-size:clamp(13px,1.85vw,22px)}
+}
+@media(max-aspect-ratio: 9/10){
+  #touch{--size:15vw;--gas-h:clamp(92px,19vh,166px);gap:1.4vw}
+  #touch #steer{width:39vw;padding:0 4px}
+  #touch button{font-size:clamp(9px,2.6vw,15px)}
+  #speedometer{bottom:calc(var(--safe-b) + 15vw + 16px)}
+  .right .square{width:39px;min-width:39px}
+  #guide{top:calc(var(--safe-t) + 62px)}
+  #notice{top:calc(var(--safe-t) + 105px)}
+  .timer{width:40vw}
+  .timer b{font-size:17px}
+}
+@media(max-height:500px){
+  dialog{max-height:calc(100dvh - 14px)}
+  #contents{padding:14px 18px}
+  .dialogHead{margin-bottom:10px}
+  .dialogHead h2{font-size:20px}
+  .option{min-height:56px;font-size:16px}
+  .option img{height:56px}
+  .option+.option{margin-top:7px}
+  .finish img{width:76px;margin-bottom:8px}
+  .finish h2,.finish h3{display:inline;font-size:23px;margin-left:10px}
+  .finish img{vertical-align:middle}
+  .actions{margin-top:12px}
+  .actions button{min-height:40px}
+  .keyrow{margin:4px 0;font-size:12px}
+  kbd{padding:2px 6px}
+}
+#go[aria-busy=true]{cursor:wait;opacity:.72}
+#go[aria-busy=true] svg{animation:loading 1s linear infinite}
+@keyframes loading{100%{transform:rotate(360deg)}}
+@media(any-pointer:coarse) and (orientation:landscape){
+ #steer i{max-width:23%}
+ #notice{top:22%;padding:.4em .8em}
 }

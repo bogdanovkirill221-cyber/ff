@@ -50,3 +50,31 @@ test('Tree collision stops the timer',()=>{
   assert.equal(race.speed,0);
   assert.equal(sim.formatTime(100),'01:40.00');
 });
+test('Touch throttle, steering, handbrake and coasting',()=>{
+  const race=sim.createRace(0,1);
+  const full={...race,throttle:1};
+  race.throttle=.4;
+  race.wheel=-.35;
+  tick(race);
+  tick(full);
+  assert.ok(race.speed>0 && race.speed<full.speed);
+  assert.ok(race.steer<0 && race.x<0);
+  race.wheel=0;
+  race.throttle=0;
+  const coasting={...race,speed:14};
+  const braking={...coasting};
+  tick(coasting);
+  tick(braking,'Space');
+  assert.ok(coasting.speed>braking.speed);
+  assert.ok(Math.abs(coasting.steer)<Math.abs(race.steer));
+});
+test('Turn warnings match the road before the finish',()=>{
+  for(let id=0;id<3;id++){
+    const {notes,road,track}=sim.createRace(id,1);
+    assert.ok(notes.length>5);
+    for(const note of notes){
+      assert.ok(note.z<track.length && note.limit>0);
+      assert.equal(note.sign,Math.sign(road[note.z].k));
+    }
+  }
+});
