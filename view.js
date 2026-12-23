@@ -48,7 +48,7 @@ const artReady=Promise.all(['pine','bough','road','memory','gloves','e34','e36',
     c.drawImage(pine,-i*c.canvas.width,0);
     // Moonlit side of each tree.
     c.globalCompositeOperation='source-atop';
-    c.fillStyle='rgba(2,12,29,.46)';c.fillRect(0,0,pine.width,pine.height);
+    c.fillStyle='rgba(2,12,29,.29)';c.fillRect(0,0,pine.width,pine.height);
     return c.canvas;
   });
   dashboards=['e34','e36','e39'].map(name=>{
@@ -70,11 +70,16 @@ const artReady=Promise.all(['pine','bough','road','memory','gloves','e34','e36',
     t.drawImage(images.road,960,0,64,1536,1536+i*64,0,64,1536);
   }
   const surface=t.getImageData(0,0,2048,1536),v=surface.data;
+  // Precompute lateral shading once, rather than evaluating exponentials
+  // for every pixel of the road image on a phone.
+  const lateralGrade=Array.from({length:2048},(_,x)=>{
+    const lateral=Math.abs(x-1024),packed=clamp((338-lateral)/55,0,1);
+    const ridge=Math.exp(-(((lateral-358)/92)**2));
+    return -packed*10+ridge*7;
+  });
   for(let i=0;i<v.length;i+=4){
-    const lateral=Math.abs(((i/4)%2048)-1024);
-    const packed=clamp((338-lateral)/55,0,1);
-    const intensity=(v[i+1]-166)*1.08+192-packed*10;
-    v[i]=intensity;v[i+1]=intensity+4;v[i+2]=intensity+9;
+    const intensity=(v[i+1]-166)*1.25+186+lateralGrade[(i/4)%2048];
+    v[i]=intensity;v[i+1]=intensity+4;v[i+2]=intensity+11;
   }
   t.putImageData(surface,0,0);
   texture=t.canvas;
@@ -138,6 +143,14 @@ function landscape(r){
       ctx.fillStyle=['#a0b0c1','#a1baca','#c4b5c5'][r.id];ctx.fillRect(0,top,W,edge-top);
     }
     ctx.drawImage(texture,0,texY,2048,srcH,p.x-width/2,top,width,edge-top);
+    // Glazed ruts reflect the blue sky over the lake. Break up the bands
+    // with broad patches keyed to road position, never to the screen.
+    if(r.id===1){
+      const sheen=.10+.08*Math.sin((r.z+d)*.35)+.035*Math.cos((r.z+d)*1.5);
+      ctx.fillStyle='rgba(159,205,225,'+Math.max(.025,sheen)+')';
+      const offset=width*.048;
+      for(const side of [-1,1])ctx.fillRect(p.x+side*offset-width*.018,top,width*.036,edge-top);
+    }
     edge=top;prev=d;
   }
   ctx.save();
@@ -149,9 +162,9 @@ function landscape(r){
   ctx.scale(F*(r.high?.72:.69),Math.max(25,beamY-far)*1.03);
   const light=ctx.createRadialGradient(0,0,0,0,0,1);
   light.addColorStop(0,r.high?'#ffffff':'#fff6df');
-  light.addColorStop(.52,r.high?'#fffdf3':'#f1e5d6');
-  light.addColorStop(.87,r.high?'#dce4ec':'#9397a0');
-  light.addColorStop(1,['#273344','#305269','#cbabba'][r.id]);
+  light.addColorStop(.52,r.high?'#f7fbff':'#f9efd6');
+  light.addColorStop(.87,r.high?'#bacbde':'#8f9da8');
+  light.addColorStop(1,['#354b68','#4a7795','#d1b5b9'][r.id]);
   ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=light;ctx.fillRect(-6,-8,12,16);
   ctx.restore();
@@ -216,11 +229,17 @@ function dusk(r) {
   const falloff=ctx.createLinearGradient(0,0,0,H*.69);
   const dark=r.id===0;
   falloff.addColorStop(0,dark?'#02050bf5':'#06091468');
-  falloff.addColorStop(.38,dark?'#090e17d9':'#06091424');
-  falloff.addColorStop(.55,dark?'#131a23a3':'#06091426');
+  falloff.addColorStop(.38,dark?'#10213baf':'#0b172a20');
+  falloff.addColorStop(.55,dark?'#14263c78':'#1221391c');
   falloff.addColorStop(.72,dark?'#0c101536':'#06091409');
   falloff.addColorStop(1,'#04070d6b');
   ctx.fillStyle=falloff;ctx.fillRect(0,0,W,H);
+  // Depth mist around the vanishing point; the near road remains crisp.
+  const mist=ctx.createLinearGradient(0,horizon-H*.13,0,horizon+H*.135);
+  mist.addColorStop(0,'#00000000');
+  mist.addColorStop(.47,['#506d9c26','#9ec5de43','#d2becb28'][r.id]);
+  mist.addColorStop(1,'#00000000');
+  ctx.fillStyle=mist;ctx.fillRect(0,horizon-H*.13,W,H*.265);
   if(dark&&r.high){
     ctx.save();ctx.translate(W/2,horizon);ctx.scale(.45*W,.13*H);
     const beam=ctx.createRadialGradient(0,0,0,0,0,1);
@@ -247,6 +266,8 @@ function dusk(r) {
       ctx.fillStyle=grad;ctx.fillRect(-1,-1,2,2);ctx.restore();
     };
     pool(head,y,s*7,s*.82,'#e69b538b','#b873352b');
+    // A soft broken reflection stretches toward the driver on packed snow.
+    pool(head,y+s*.43,s*1.45,s*.49,'#ffd9a46e','#d6964825');
     pool(head,v+s*2,s*5.6,s*5.6,'#eeaa553f','#faad4a21');
     pool(head,v,s*2.8+10,s*2.45+10,'#ffc471e8','#f295322f');
     pool(head,v,s*9+10,s*.17,'#ffda967c','#e9973920');
