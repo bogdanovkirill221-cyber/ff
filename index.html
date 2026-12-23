@@ -8,14 +8,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#070f1c">
   <title>Ледяной предел — Sever Rally</title>
-  <link rel="manifest" href="app.webmanifest">
+  <link rel="manifest" href="app.webmanifest?v=4">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="icon" href="assets/peak.svg">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="race.js"></script>
-  <script defer src="world.js"></script>
-  <script defer src="view.js"></script>
-  <script defer src="ui.js"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="race.js?v=4"></script>
+  <script defer src="world.js?v=4"></script>
+  <script defer src="view.js?v=4"></script>
+  <script defer src="intro.js?v=4"></script>
+  <script defer src="audio.js?v=4"></script>
+  <script defer src="ui.js?v=4"></script>
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
@@ -77,6 +79,19 @@
 </main>
 <section id="play" hidden>
   <canvas id="world"></canvas><canvas id="scene"></canvas>
+  <div id="cinema" hidden>
+    <div id="cutscene">
+      <div id="souvenir">
+        <div class="glove grip" id="palm"></div>
+        <div id="print"><img id="memoryPhoto" alt=""><i></i></div>
+        <div class="glove grip" id="thumb"></div>
+        <div class="glove" id="stroke"></div>
+      </div>
+      <canvas id="visor" width="1580" height="370"></canvas>
+    </div>
+    <p id="subtitle" hidden>Ох, шаурмы хочу…</p>
+    <button id="skip">Пропустить <svg><use href="#next"/></svg></button>
+  </div>
   <div id="hud">
     <div class="timer"><b id="time">00:00.00</b><span id="left"></span><div><i id="progress"></i></div></div>
     <div id="guide" hidden><svg><use href="#turn"/></svg><div><b id="turnIn"></b><small id="target"></small></div></div>
@@ -84,10 +99,11 @@
     <div id="speedometer"><em id="gear">1</em><b id="kmh">0</b> км/ч</div>
     <div id="notice"></div>
     <div id="touch">
-      <button id="steer" aria-label="Руль, веди пальцем влево и вправо"><svg><use href="#next"/></svg><i></i><svg><use href="#next"/></svg></button>
-      <button id="hand" data-key="Space"><b>Ⓟ</b>Ручник</button>
-      <button id="brake" data-key="ArrowDown"><b>⌄</b>Тормоз</button>
-      <button id="gas" aria-label="Газ, тяни вверх для разгона"><i></i><span>Газ</span></button>
+      <button id="turnLeft" data-key="ArrowLeft" aria-label="Влево"><svg><use href="#next"/></svg></button>
+      <button id="turnRight" data-key="ArrowRight" aria-label="Вправо"><svg><use href="#next"/></svg></button>
+      <button id="hand" data-key="Space"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M4 5q-5 7 0 14M20 5q5 7 0 14M10 16V8h2.5a2.3 2.3 0 0 1 0 4.6H10"/></svg>Ручник</button>
+      <button id="brake" data-key="ArrowDown"><svg><use href="#next"/></svg>Тормоз</button>
+      <button id="gas" data-key="ArrowUp"><svg><use href="#next"/></svg>Газ</button>
     </div>
   </div>
 </section>

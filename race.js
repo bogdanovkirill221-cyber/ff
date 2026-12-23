@@ -6,9 +6,9 @@ const tracks = [
   {name:'Перевал', region:'Ловозёры', temp:'−19°C', length:3800, width:4, grip:.9, level:'Сложная'}
 ];
 const cars = [
-  {name:'BMW E34', model:'535i', hp:211, wheelbase:2.76, acceleration:5, max:49, grip:.93, brake:8.4},
-  {name:'BMW E36', model:'M3', hp:286, wheelbase:2.70, acceleration:6.25, max:54, grip:1.04, brake:9.1},
-  {name:'BMW E39', model:'M5', hp:400, wheelbase:2.83, acceleration:7.3, max:60, grip:.89, brake:9.5}
+  {name:'BMW E34', model:'535i', hp:211, wheelbase:2.76, acceleration:5, max:49, grip:.93, brake:8.4, ratio:16.5, lock:33, redline:6150, gears:[14,24,36,49,61]},
+  {name:'BMW E36', model:'M3', hp:286, wheelbase:2.70, acceleration:6.25, max:54, grip:1.04, brake:9.1, ratio:15.4, lock:32, redline:7050, gears:[16,27,40,52,66]},
+  {name:'BMW E39', model:'M5', hp:400, wheelbase:2.83, acceleration:7.3, max:60, grip:.89, brake:9.5, ratio:15.9, lock:34, redline:6800, gears:[17,29,43,56,70,83]}
 ];
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
 function randomSeries(seed) {
@@ -88,9 +88,29 @@ function sample(road,z) {
 }
 function createRace(map,car){
   return {...course(map),car:cars[car],carId:car,z:0,x:0,speed:0,side:0,steer:0,
-    weatherTime:0,wheel:0,sensitivity:1,throttle:0,yaw:0,courseAngle:0,yawRate:0,recovery:0,slip:0,roll:0,load:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
+    weatherTime:0,wheel:0,sensitivity:1,throttle:0,yaw:0,courseAngle:0,yawRate:0,steeringAngle:0,roadWheel:0,shift:0,shiftId:0,
+    pitchRate:0,rollRate:0,lateral:0,slip:0,roll:0,load:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
+}
+// Handwheel and road wheel angles are radians. The driver has a finite
+// hand-over-hand speed even at a standstill. A tap at speed uses only a
+// fraction of the mechanical rack, with quicker return as caster builds.
+function steerCar(r,keys,dt){
+  const digital=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  const dir=r.wheel||digital, v=r.speed, {ratio,lock}=r.car;
+  const limit=lock*Math.PI/180;
+  const travel=limit/(1+.0136*v*v)+.013;
+  const target=clamp(dir*travel*r.sensitivity,-limit,limit)*ratio;
+  const overLock=Math.abs(r.steeringAngle)>travel*ratio*1.03;
+  const response=overLock?.048:!dir?.083+.29/(1+.11*v*v):dir*r.steeringAngle<0?.08:r.wheel?.095:.18;
+  const rate=overLock?9.8+Math.min(v*.45,9):dir?9.8:5.8+Math.min(v*.55,6);
+  const step=(target-r.steeringAngle)*(1-Math.exp(-dt/response));
+  r.steeringAngle+=clamp(step,-rate*dt,rate*dt);
+  r.roadWheel=r.steeringAngle/ratio;
+  r.steer=r.roadWheel/limit;
 }
 function drive(r,keys,dt){
+  if(r.phase!=='ready'&&r.phase!=='run')return;
+  steerCar(r,keys,dt);
   const {track,car}=r;
   const gas=(keys.has('KeyW')||keys.has('ArrowUp'))?1:r.throttle;
   const brake=keys.has('KeyS')||keys.has('ArrowDown');
@@ -98,38 +118,49 @@ function drive(r,keys,dt){
   if(r.phase==='ready'&&gas)r.phase='run';
   if(r.phase!=='run')return;
   r.elapsed+=dt;
-  const digital=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  const dir=r.wheel||digital;
+  const pt=sample(r.road,r.z);
   const depth=clamp((Math.abs(r.x)-track.width+.55)/1.3,0,1);
   r.snow=depth>.14;
-  const grip=track.grip*car.grip*(1-.23*depth);
+  const grip=track.grip*car.grip*(1-.28*depth);
   const oldSpeed=r.speed;
-  const drag=.36+.00158*r.speed*r.speed + depth*(1.9+.38*r.speed);
-  const power=car.acceleration*(1-.18*r.speed/car.max);
-  const accel=(brake?-car.brake*grip:handbrake?-6.5:gas*power)-drag;
+  const drag=.32+.00152*r.speed*r.speed + depth*(2.15+.39*r.speed);
+  const limits=car.gears;
+  r.shift=Math.max(0,r.shift-dt);
+  if(!r.shift){
+    const previous=r.gear;
+    if(r.gear<limits.length&&r.speed>limits[r.gear-1])r.gear++;
+    if(r.gear>1&&r.speed<limits[r.gear-2]*.73)r.gear--;
+    if(previous!==r.gear){r.shift=r.gear>previous?.185:.14;r.shiftId++}
+  }
+  const pedal=brake||handbrake||r.shift?0:gas;
+  r.load+=(pedal-r.load)*(1-Math.exp(-dt*(pedal?12:24)));
+  const revs=r.speed/limits[r.gear-1];
+  const engine=clamp(revs*car.redline+80*r.load,850+r.load*890,car.redline+80);
+  r.rpm+=(engine-r.rpm)*(1-Math.exp(-dt*13));
+
+  // Contact patches share their available force between cornering and
+  // acceleration. Weight moves onto the driven rear axle under power.
+  const available=10.9*grip;
+  const cornerUse=clamp(r.lateral/available,-1,1);
+  const rearLoad=clamp(.555+.018*r.pitch,.44,.69);
+  const traction=available*rearLoad*Math.sqrt(1-.78*cornerUse**2);
+  const torque=(1-.39*(revs-.68)**2)*(1-.24*r.speed/car.max);
+  const driveForce=Math.min(traction,car.acceleration*torque*r.load);
+  const coast=(!gas&&!r.shift)?Math.min(r.speed*.075,.18+.85*revs):0;
+  const braking=car.brake*grip*Math.sqrt(1-.6*cornerUse**2);
+  const force=brake?-braking:handbrake?-5.7*grip:driveForce-coast;
+  const accel=force-drag-9.81*pt.dy;
   r.speed=clamp(r.speed+accel*dt,0,car.max);
   const v=(oldSpeed+r.speed)*.5;
-  r.pitch+=((r.speed>0?accel:0)-r.pitch)*dt*4;
-  const limits=[0,13,23,34,46,61];
-  if(r.gear<5&&r.speed>limits[r.gear])r.gear++;
-  if(r.gear>1&&r.speed<limits[r.gear-1]*.83)r.gear--;
-  const engine=clamp(r.speed/limits[r.gear]*6650+gas*260,860+gas*600,6900);
-  r.rpm+=(engine-r.rpm)*(1-Math.exp(-dt*11));
-  r.load+=((brake||handbrake?0:gas)-r.load)*(1-Math.exp(-dt*8));
+  // Damped pitch and roll, including rebound when braking to a stop.
+  const load=(r.speed-oldSpeed)/dt;
+  r.pitchRate+=((load-r.pitch)*104-14*r.pitchRate)*dt;
+  r.pitch+=r.pitchRate*dt;
 
-  // Bicycle model. The chassis and the velocity vector turn independently.
-  // Limit steering lock at speed, keeping small thumb inputs precise.
-  const steeringTime=!dir?.085:dir*r.steer<0?.075:r.wheel?.095:.18;
-  r.steer+=(dir-r.steer)*(1-Math.exp(-dt/steeringTime));
-  const rack=.46/(1+.0125*v*v)+.014;
-  const wheelAngle=rack*r.steer*r.sensitivity;
-  const cornerForce=11.6*grip*(brake?.82:1);
+  const wheelAngle=r.roadWheel;
+  const cornerForce=available*Math.sqrt(Math.max(.12,1-(force/available)**2));
   const yawLimit=cornerForce/Math.max(3,v);
-  // A brief return torque after letting go prevents a short key tap
-  // from turning into a long slide. It never steers toward the lane centre.
-  r.recovery=dir||handbrake?1:Math.max(0,r.recovery-dt);
-  const unwind=dir||handbrake?0:clamp(r.yaw*r.recovery*2,-yawLimit*.6,yawLimit*.6)*Math.min(1,v/5);
-  const targetYaw=v*Math.tan(wheelAngle)/car.wheelbase-unwind;
+  const targetYaw=v*Math.tan(wheelAngle)/car.wheelbase;
   const desired=clamp(targetYaw,-yawLimit*1.14,yawLimit*1.14);
   const yawResponse=(handbrake?6:11)*(.6+.4*grip);
   r.yawRate+=((handbrake?1.67:1)*desired-r.yawRate)*(1-Math.exp(-dt*yawResponse));
@@ -145,9 +176,10 @@ function drive(r,keys,dt){
   r.courseAngle+=velocityTurn*dt;
   r.slip=r.yaw-r.courseAngle;
   r.yaw-=r.slip*(1-Math.exp(-dt*(handbrake?.42:2.25)));
-  r.roll+=(-velocityTurn*v*.0023-r.roll)*(1-Math.exp(-dt*5.4));
+  r.lateral=velocityTurn*v;
+  r.rollRate+=((-.00295*r.lateral-r.roll)*78-11*r.rollRate)*dt;
+  r.roll+=r.rollRate*dt;
 
-  const pt=sample(r.road,r.z);
   r.side=v*Math.sin(r.courseAngle);
   r.x+=r.side*dt;
   r.z+=v*Math.cos(r.courseAngle)*dt/(1-pt.k*r.x);

@@ -138,3 +138,66 @@ test('Road sample advances in one metre steps in world space',()=>{
     assert.ok(Math.abs(Math.hypot(b.x-a.x,b.forward-a.forward)-1)<1e-8);
   }
 });
+test('The cutscene never moves the car or consumes race time',()=>{
+  const r=sim.createRace(0,1);
+  r.phase='intro';
+  for(let i=0;i<60;i++)tick(r,'KeyW','KeyD');
+  assert.equal(r.elapsed,0);assert.equal(r.z,0);assert.equal(r.steeringAngle,0);
+});
+test('Rack moves at a finite rate, reaches mechanical lock, and recentres',()=>{
+  for(let id=0;id<3;id++){
+    const r=sim.createRace(0,id);
+    tick(r,'ArrowLeft');
+    assert.ok(r.steeringAngle<0 && r.steeringAngle>=-1);
+    for(let i=0;i<22;i++)tick(r,'ArrowLeft');
+    assert.ok(Math.abs(r.roadWheel*180/Math.PI+r.car.lock)<.05);
+    assert.ok(Math.abs(r.steeringAngle)>Math.PI*2);
+    assert.equal(r.phase,'ready');assert.equal(r.elapsed,0);
+    for(let i=0;i<40;i++)tick(r);
+    assert.ok(Math.abs(r.steeringAngle)<.03);
+  }
+});
+test('A button permits smaller steering angles at motorway speed',()=>{
+  const slow=sim.createRace(0,1);
+  slow.phase='run';slow.speed=3;
+  const fast={...slow,speed:32};
+  for(let i=0;i<4;i++){tick(fast,'ArrowRight');tick(slow,'ArrowRight')}
+  assert.ok(slow.steeringAngle>fast.steeringAngle*3);
+  assert.ok(fast.steeringAngle>0);
+});
+test('Gear change interrupts power and the body pitches under braking',()=>{
+  const r=sim.createRace(0,1);
+  r.phase='run';r.speed=r.car.gears[0]+.1;r.load=1;
+  tick(r,'ArrowUp');
+  assert.equal(r.gear,2);assert.ok(r.shift>0 && r.load<.15);
+  for(let i=0;i<6;i++)tick(r,'ArrowUp');
+  assert.ok(r.pitch>0 && r.load>.9);
+  for(let i=0;i<4;i++)tick(r,'ArrowDown');
+  assert.ok(r.pitch<0 && r.load<.01);
+});
+test('Braking and cornering share the available grip',()=>{
+  const r=sim.createRace(0,1);
+  r.phase='run';r.speed=23;
+  const loaded={...r,lateral:9};
+  sim.drive(r,new Set(['KeyS']),1/120);
+  sim.drive(loaded,new Set(['KeyS']),1/120);
+  assert.ok(loaded.speed>r.speed && loaded.speed<23);
+});
+
+vm.runInContext(fs.readFileSync(require.resolve('../audio.js'), 'utf8'), sim);
+test('Engine loops use the output device sample rate, with distinct and bounded waveforms',()=>{
+  for(const sampleRate of [44100,48000]){
+    const context={sampleRate,createBuffer(channels,length){
+      const samples=new Float32Array(length);
+      return {getChannelData:()=>samples};
+    }};
+    const loops=[0,1,2].map(id=>sim.exhaustLoop(context,id).getChannelData(0));
+    for(const samples of loops){
+      assert.equal(samples.length,Math.round(sampleRate*23/20));
+      assert.ok(samples.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+      assert.ok(samples.some(x=>Math.abs(x)>.5));
+    }
+    assert.ok(loops[0].some((x,i)=>Math.abs(x-loops[1][i])>.2));
+    assert.ok(loops[1].some((x,i)=>Math.abs(x-loops[2][i])>.2));
+  }
+});

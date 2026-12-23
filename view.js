@@ -41,7 +41,7 @@ function billboard(){
   sign=c.canvas;
 }
 photo.onload=billboard;
-const artReady=Promise.all(['pine','bough','road','e34','e36','e39','map0','map1','map2'].map(loadPic)).then(()=>{
+const artReady=Promise.all(['pine','bough','road','memory','gloves','e34','e36','e39','map0','map1','map2'].map(loadPic)).then(()=>{
   const pine=keyed(images.pine);
   trees=[0,1,2,3].map(i=>{
     const c=buffer(pine.width/4,pine.height);
@@ -357,20 +357,67 @@ function gauge(x,y,r,value,limit,tach){
   ctx.fillStyle='#242324';ctx.beginPath();ctx.arc(0,0,3,0,7);ctx.fill();
   ctx.restore();
 }
+// Keep the gauge cluster fixed as the hub, lower spokes and rim marker
+// turn together. The original dash artwork ends just below the airbag.
+function steeringWheel(r,img,c){
+  const angle=r.steeringAngle;
+  const radius=[183,177,177][r.carId];
+  const high=[195,185,196][r.carId];
+  ctx.save();
+  ctx.translate(c.x,c.y);
+  ctx.scale(1,high/radius);
+  ctx.save();
+  ctx.beginPath();ctx.arc(0,0,radius-20,0,Math.PI*2);ctx.clip();
+  ctx.fillStyle='#07080b';ctx.fillRect(-radius,r.carId===0?-49:-54,2*radius,250);
+  ctx.rotate(angle);
+  const texture=ctx.createLinearGradient(-70,0,70,0);
+  texture.addColorStop(0,'#1d2025');texture.addColorStop(.24,'#0a0a0d');
+  texture.addColorStop(.62,'#17171b');texture.addColorStop(1,'#08090d');
+  ctx.fillStyle=texture;
+  if(r.carId===1){
+    const spoke=new Path2D('M-54 42 Q-25 73 -24 165 H24 Q25 73 54 42 Z');
+    ctx.fill(spoke);
+    ctx.strokeStyle='#252932';ctx.lineWidth=1;ctx.stroke(spoke);
+  }else{
+    for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);
+      const spoke=new Path2D('M29 52 L71 49 Q59 92 137 113 L102 153 Q42 113 29 52 Z');
+      ctx.fill(spoke);ctx.strokeStyle='#24252b';ctx.lineWidth=1;ctx.stroke(spoke);
+      ctx.restore();
+    }
+  }
+  ctx.scale(1,radius/high);ctx.translate(-c.x,-c.y);
+  ctx.clip(new Path2D(c.path));ctx.drawImage(img,0,0,750,422);
+  ctx.restore();
+  // A leather centre stripe stays attached to the rim through multiple turns.
+  ctx.rotate(angle);
+  const stripe=ctx.createRadialGradient(0,0,radius-27,0,0,radius);
+  stripe.addColorStop(0,'#674321');stripe.addColorStop(.47,'#d79847');stripe.addColorStop(1,'#fbd794');
+  ctx.strokeStyle=stripe;ctx.lineWidth=22;
+  ctx.beginPath();ctx.arc(0,0,radius-13,-Math.PI/2-.039,-Math.PI/2+.039);ctx.stroke();
+  ctx.restore();
+}
 function cabin(r,shock){
   const c=interiors[r.carId],img=dashboards[r.carId], [a,b,y,rad]=c.dials;
-  const h=H*(W<H?.75:.81),w=Math.max(W*1.01,h*1.58);
+  const h=H*(W<H?.75:.81),w=clamp(W*1.01,h*1.58,h*1.96);
   ctx.save();ctx.translate((W-w)*.5,H*(W<H?.317:.224)+shock*H*.016);
   ctx.scale(w/750,h/422);
-  // Extend the A-pillar beyond the viewport in tall layouts.
-  const edge=[79,78,100][r.carId];
-  ctx.save();ctx.transform(1,0,.25,1,0,0);
-  ctx.drawImage(img,0,1,img.width*(edge-1)/750,2,0,-200,edge,201);
+  // Extend only the outer edges of the dashboard on ultra-wide phones,
+  // continuing the A-pillar at the same slope all the way to the roof.
+  const pad=Math.max(0,(W/w-1)*375+1);
+  ctx.save();ctx.translate(-pad,0);ctx.scale(1+pad/129,1);
+  ctx.transform(1,0,.4,1,0,0);
+  ctx.drawImage(img,0,0,img.width*129/750,2,0,-200,129,201);
   ctx.restore();
-  ctx.drawImage(img,0,0,750,422);
+  if(pad>0){
+    const side=img.width/750;
+    ctx.drawImage(img,0,0,side*129,img.height,-pad,0,pad+129,422);
+    ctx.drawImage(img,side*552,0,side*198,img.height,552,0,198+pad,422);
+    ctx.drawImage(img,side*128,0,side*425,img.height,128,0,425,422);
+  }else ctx.drawImage(img,0,0,750,422);
   if(photo.naturalWidth){
     ctx.save();const portrait=W<H;
-    const pos=portrait?375+W/w*375-42:Math.min(596,375+W/w*226);
+    const pos=portrait?375+W/w*375-42:Math.min(596+pad*.56,375+W/w*226);
     ctx.translate(pos,portrait?188:204);ctx.rotate(.08);
     if(portrait)ctx.scale(.61,.61);
     ctx.fillStyle='#0c131dc9';ctx.fillRect(-2,1,55,61);
@@ -381,12 +428,8 @@ function cabin(r,shock){
   }
   gauge(a,y,rad,r.speed*3.6,r.carId===1?280:260,false);
   gauge(b,y,rad,r.rpm,8000,true);
-  // Fixed instruments behind a separately clipped rotating steering hub.
-  ctx.save();ctx.beginPath();ctx.arc(c.x,c.y,c.r-16,0,7);ctx.clip();
-  ctx.fillStyle='#06080b';ctx.fillRect(0,r.carId===0?292:278,750,200);
-  ctx.translate(c.x,c.y);ctx.rotate(r.steer*.39);ctx.translate(-c.x,-c.y);
-  ctx.clip(new Path2D(c.path));ctx.drawImage(img,0,0,750,422);
-  ctx.restore();ctx.restore();
+  steeringWheel(r,img,c);
+  ctx.restore();
 }
 function cracks(r){
   const t=r.crash,rand=randomSeries(3455);
@@ -409,7 +452,8 @@ function cracks(r){
 function renderRace(r,t){
   const pt=sample(r.road,r.z);
   const shock=r.phase==='crash'?Math.sin(r.crash*37)*Math.exp(-r.crash*4):0;
-  const bounce=Math.sin(r.z*1.8)*r.speed*(r.snow?.00018:.000035);
+  const heave=Math.sin(r.z*1.8)+.53*Math.sin(r.z*.83)+.39*Math.sin(r.z*3.1);
+  const bounce=heave*Math.min(35,r.speed)*(r.snow?.00019:.000036);
   horizon=H*((W<H?.389:.34)+r.pitch*.002+bounce+shock*.12);
   ox=pt.x+r.x;oy=pt.y+1.63;
   heading=pt.dx+Math.tan(r.yaw)*.98+shock*.09;tilt=pt.dy*.83;

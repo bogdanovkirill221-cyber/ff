@@ -28,7 +28,8 @@ const World=(()=>{
     flat in int material;
     uniform sampler2D roadTex, branches, pines, banner, finishTex;
     uniform vec3 fog, moon;
-    uniform float highBeam;
+    uniform float highBeam,seconds,iceCover;
+    uniform vec3 eye;
     uniform vec3 lamps[4];
     out vec4 pixel;
     float hash(vec2 p){
@@ -38,7 +39,8 @@ const World=(()=>{
     }
     void main(){
       vec3 base=tint;
-      float reflectance=0.;
+      float reflectance=0.,powder=0.,sparkle=0.;
+      vec3 reflected=vec3(0.);
       float distanceToCar=length(pos);
       if(material==0){
         // Mix two spatial frequencies and break up the repeating wheel ruts.
@@ -46,13 +48,31 @@ const World=(()=>{
         float u=uv.x+.005*sin(uv.y*6.)+.006*cos(uv.y*2.);
         float outside=smoothstep(.285,.38,abs(uv.x-.5));
         float surfaceGray=texture(roadTex,vec2(clamp(u,.015,.985),v)).g;
-        float grit=texture(roadTex,pos.xz*.19).r;
-        float ice=texture(roadTex,pos.xz*.033).g;
+        // World-space detail stays locked to the snow as the car passes.
+        vec2 ground=pos.xz+eye.xz;
+        float grit=texture(roadTex,ground*.19).r;
+        float ice=texture(roadTex,ground*.033).g;
         float snow=mix(surfaceGray,.76,outside)+.34*(grit-.6)+.32*(ice-.65);
         vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
         if(n.y<0.)n=-n;
         base*=clamp((snow-.55)*1.12+.6,.25,1.)*clamp(.65+n.y*.35-.09*n.x+.06*n.z,.55,1.08);
-        reflectance=(1.-outside)*max(.0,.93-surfaceGray)*(.35+grit);
+        // Polished ruts reflect low-angle light. Coarser snow scatters it.
+        float rut=abs(abs(u-.5)-.061);
+        float polished=(1.-smoothstep(.007,.032,rut))*(1.-outside);
+        reflectance=(1.-outside)*clamp(.17+.37*iceCover+polished*.47+.7*(.63-surfaceGray)+1.2*(ice-.62),.01,.92);
+        vec2 slope=vec2(grit-.65,surfaceGray-.61)*.27;
+        reflected=reflect(normalize(pos),normalize(n+vec3(slope.x,0.,slope.y)));
+        float glancing=pow(1.-clamp(dot(n,-normalize(pos)),0.,1.),5.);
+        base*=1.-reflectance*.35;
+        base+=vec3(.29,.38,.54)*reflectance*glancing;
+        float crystals=texture(roadTex,ground*.49).g;
+        sparkle=smoothstep(.72,.93,crystals)*smoothstep(.63,.87,grit);
+        // Drifting spindrift moves across the ruts, fastest near the edges.
+        vec2 wind=vec2(-.37,.027)*seconds;
+        float drift=texture(roadTex,ground*vec2(.042,.27)+wind*.39).r;
+        float cloud=texture(roadTex,ground*vec2(.075,.52)+wind).r;
+        powder=smoothstep(1.34,1.60,drift+cloud)*(.1+outside*.14);
+
       }else if(material==1||material==2){
         vec4 sprig=material==1?texture(branches,uv):texture(pines,uv);
         if(sprig.a<.32)discard;
@@ -69,12 +89,16 @@ const World=(()=>{
       float reach=mix(44.,108.,highBeam);
       float depth=max(.1,local.z);
       float x=abs(local.x)-.78;
+      float hotSpot=abs(x-depth*.085)/(1.65+.175*depth);
+      float centre=1.-smoothstep(.14,1.,hotSpot);
+      // The dipped beam steps up on the passenger side.
+      float stepUp=.034*depth*smoothstep(-.8,2.4,local.x)*(1.-highBeam);
       float side=x/(2.4+depth*mix(.44,.34,highBeam));
-      float upper=(local.y+.58+depth*mix(.024,-.032,highBeam))/(.45+depth*.09);
+      float upper=(local.y+.58-stepUp+depth*mix(.028,-.032,highBeam))/(.34+depth*mix(.054,.095,highBeam));
       float cone=(1.-smoothstep(.37,1.12,side))*(1.-smoothstep(-.05,1.,upper));
       float beam=cone*(1.-smoothstep(4.,reach,distanceToCar));
       float cutoff=smoothstep(.6,9.,depth);
-      beam*=mix(.24,1.,cutoff)*(1.-.7*smoothstep(.34,.75,moon.r));
+      beam*=(.73+.43*centre)*mix(.21,1.,cutoff)*(1.-.7*smoothstep(.34,.75,moon.r));
       light+=beam*mix(vec3(.94,.89,.76),vec3(.99,1.,1.02),highBeam);
       vec3 spec=vec3(0.);
       for(int i=0;i<4;i++){
@@ -84,11 +108,19 @@ const World=(()=>{
         vec3 lamp=vec3(1.,.656,.338);
         light+=lamp*pool*pool*clamp(delta.y*.19,.12,1.)*.85;
         if(material==0){
-          float glint=max(0.,dot(normalize(delta),normalize(vec3(-pos.x,abs(pos.y),-pos.z))));
-          spec+=lamp*reflectance*pow(glint,15.)*pool;
+          float glint=clamp(dot(normalize(delta),reflected),0.,1.);
+          float stripe=pow(glint,26.)+1.6*pow(glint,148.);
+          spec+=lamp*reflectance*stripe*max(0.,1.-dist2/990.);
         }
       }
       vec3 rgb=base*light+spec;
+      if(material==0){
+        rgb+=beam*sparkle*vec3(.54,.65,.87);
+        rgb=mix(rgb,light*vec3(.88,.93,.99),powder);
+      }
+      // Fine snow suspended in the beam catches a little light at range.
+      rgb+=vec3(.68,.77,.94)*cone*smoothstep(5.,30.,depth)*
+        (1.-smoothstep(.55*reach,1.55*reach,depth))*(.058+.047*highBeam);
       if(material==6)rgb+=tint*.78;
       if(material==4||material==7)rgb+=base*.24;
       // Filmic shoulder retains snow detail where lamps and beams overlap.
@@ -295,7 +327,7 @@ const World=(()=>{
       {fog:[.08,.22,.28],moon:[.28,.39,.5],day:.87},
       {fog:[.72,.59,.63],moon:[.76,.66,.72],day:1}
     ];
-    let current=-1,quality=1,slow=0,stamp=0;
+    let current=-1,quality=1,slow=0,fast=0,stamp=0;
     function bind(unit,name,source,repeat=false,shader=solid){
       gl.activeTexture(gl.TEXTURE0+unit);
       let slot=textures.get(name);
@@ -386,8 +418,13 @@ const World=(()=>{
     function render(r,pt,shock,bounce){
       if(gl.isContextLost())return false;
       const now=performance.now();
-      if(now-stamp>38 && now-stamp<1000)slow++;else slow=Math.max(0,slow-1);
-      if(slow>14&&quality>.64){quality*=.83;slow=0}
+      const interval=now-stamp;
+      if(r.phase!=='intro'&&interval<250){
+        slow=interval>36?slow+1:Math.max(0,slow-1);
+        fast=interval<21?fast+1:0;
+        if(slow>14){quality=Math.max(.65,quality*.85);slow=0}
+        if(fast>150){quality=Math.min(1,quality+.07);fast=0}
+      }
       stamp=now;
       const w=Math.round(W*quality),h=Math.round(H*quality);
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
@@ -436,6 +473,7 @@ const World=(()=>{
       gl.drawArrays(gl.TRIANGLES,0,3);
       gl.enable(gl.DEPTH_TEST);
       transform(solid);
+      gl.uniform1f(solid.u.seconds,r.weatherTime);gl.uniform1f(solid.u.iceCover,r.id===1?1:0);
       gl.uniform3fv(solid.u.eye,eye);gl.uniform3fv(solid.u.moon,moon);
       gl.uniform3fv(solid.u.lamps,lights);gl.uniform1f(solid.u.highBeam,r.high?1:0);
       bind(0,'roadTex',images.road,true);bind(1,'branches',limbs);
