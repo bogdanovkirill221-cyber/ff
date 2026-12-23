@@ -89,7 +89,7 @@ function sample(road,z) {
 function createRace(map,car){
   return {...course(map),car:cars[car],carId:car,z:0,x:0,speed:0,side:0,steer:0,
     weatherTime:0,wheel:0,sensitivity:1,throttle:0,yaw:0,courseAngle:0,yawRate:0,steeringAngle:0,roadWheel:0,shift:0,shiftId:0,
-    pitchRate:0,rollRate:0,lateral:0,slip:0,roll:0,load:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
+    pitchRate:0,rollRate:0,lateral:0,slip:0,drift:0,roll:0,load:0,wipers:false,wipe:0,wet:.45,elapsed:0,pitch:0,gear:1,rpm:900,first:0,snow:false,high:false,crash:0,phase:'ready'};
 }
 // Handwheel and road wheel angles are radians. The driver has a finite
 // hand-over-hand speed even at a standstill. A tap at speed uses only a
@@ -98,7 +98,11 @@ function steerCar(r,keys,dt){
   const digital=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
   const dir=r.wheel||digital, v=r.speed, {ratio,lock}=r.car;
   const limit=lock*Math.PI/180;
-  const travel=limit/(1+.0136*v*v)+.013;
+  const cruiseTravel=limit/(1+.0136*v*v)+.013;
+  // A sliding rear axle needs considerably more opposite rack angle than a
+  // tyre already gripping at the same speed. Do not deaden countersteer.
+  const catching=dir*r.slip<0?Math.min(.24,Math.abs(r.slip)*.78)*r.drift:0;
+  const travel=Math.min(limit,cruiseTravel+catching);
   const target=clamp(dir*travel*r.sensitivity,-limit,limit)*ratio;
   const overLock=Math.abs(r.steeringAngle)>travel*ratio*1.03;
   const response=overLock?.048:!dir?.083+.29/(1+.11*v*v):dir*r.steeringAngle<0?.08:r.wheel?.095:.18;
@@ -123,7 +127,9 @@ function drive(r,keys,dt){
   r.snow=depth>.14;
   const grip=track.grip*car.grip*(1-.28*depth);
   const oldSpeed=r.speed;
-  const drag=.32+.00152*r.speed*r.speed + depth*(2.15+.39*r.speed);
+  // Sliding across the tread scrubs speed even with the accelerator down.
+  const scrub=r.speed*.31*Math.abs(Math.sin(r.slip))*r.drift;
+  const drag=.32+.00152*r.speed*r.speed + depth*(2.15+.39*r.speed)+scrub;
   const limits=car.gears;
   r.shift=Math.max(0,r.shift-dt);
   if(!r.shift){
@@ -143,7 +149,7 @@ function drive(r,keys,dt){
   const available=10.9*grip;
   const cornerUse=clamp(r.lateral/available,-1,1);
   const rearLoad=clamp(.555+.018*r.pitch,.44,.69);
-  const traction=available*rearLoad*Math.sqrt(1-.78*cornerUse**2);
+  const traction=available*rearLoad*Math.sqrt(1-.78*cornerUse**2)*(1-.16*r.drift);
   const torque=(1-.39*(revs-.68)**2)*(1-.24*r.speed/car.max);
   const driveForce=Math.min(traction,car.acceleration*torque*r.load);
   const coast=(!gas&&!r.shift)?Math.min(r.speed*.075,.18+.85*revs):0;
@@ -158,24 +164,49 @@ function drive(r,keys,dt){
   r.pitch+=r.pitchRate*dt;
 
   const wheelAngle=r.roadWheel;
+  // Driven rear tyres spend their available friction on longitudinal force
+  // as well as turning. A fast steering input at lower speed plus throttle,
+  // or a locked rear axle, breaks rear grip; the front axle stays steerable.
+  // Grip recovery is progressive (particularly on polished ice), not an
+  // instantaneous switch that snaps the vehicle to its direction of travel.
   const cornerForce=available*Math.sqrt(Math.max(.12,1-(force/available)**2));
   const yawLimit=cornerForce/Math.max(3,v);
   const targetYaw=v*Math.tan(wheelAngle)/car.wheelbase;
   const desired=clamp(targetYaw,-yawLimit*1.14,yawLimit*1.14);
-  const yawResponse=(handbrake?6:11)*(.6+.4*grip);
-  r.yawRate+=((handbrake?1.67:1)*desired-r.yawRate)*(1-Math.exp(-dt*yawResponse));
+  const wheelDemand=clamp((Math.abs(wheelAngle)-.072)/.115,0,1);
+  const powerUse=car.acceleration*torque*r.load/Math.max(.1,available*rearLoad);
+  const speedWindow=clamp((v-5)/4,0,1)*clamp((27-v)/7,0,1);
+  const powerSlide=wheelDemand*clamp((powerUse-.52)/.40,0,1)*speedWindow
+    *clamp(1.38-grip*.42,.75,1.12);
+  const sustaining=gas&&!brake?clamp(Math.abs(r.slip)/.36,0,1)*r.drift*.92:0;
+  const locking=handbrake&&v>3?clamp(Math.abs(wheelAngle)*16+Math.abs(r.slip)*4,0,1):0;
+  const requested=brake?0:Math.max(powerSlide,sustaining,locking);
+  const relax=requested>r.drift?(handbrake?8:3.6):(gas&&!brake?2.3:5.4)*grip;
+  r.drift+=(requested-r.drift)*(1-Math.exp(-dt*relax));
+  r.drift=clamp(r.drift,0,1);
+
+  const sliding=r.drift;
+  // The nose can rotate more rapidly when rear grip is lost, while the
+  // actual trajectory lags behind. Opposite lock reverses the yaw moment.
+  const yawResponse=(handbrake?6:11)*(.6+.4*grip)*(1-.32*sliding);
+  const opposite=wheelAngle*r.slip<0;
+  const yawTarget=desired*(1+sliding*(opposite?.55:2.05));
+  r.yawRate+=(yawTarget-r.yawRate)*(1-Math.exp(-dt*yawResponse));
   if(v>.01)r.yaw+=r.yawRate*dt;
 
-  // Heading is expressed in the moving frame of the road. Side slip builds
-  // under braking and the tyres regain grip progressively on release.
-  const gripTime=(handbrake?.48:.072+v*.0018)/grip;
-  // A stationary wheel may be turned, but it cannot rotate the body.
-  if(v<.01){r.yawRate=0;r.courseAngle=r.yaw}
-  const velocityTurn=clamp((r.yaw+.38*wheelAngle*Math.min(1,v/5)-r.courseAngle)/gripTime,
-    -yawLimit*(handbrake?.58:1),yawLimit*(handbrake?.58:1));
+  // Direction of travel and body heading are independent. Sliding tyres
+  // cannot redirect momentum instantly. The front wheel still generates a
+  // lateral force, while reduced rear grip limits how quickly it bites.
+  const gripTime=(.072+v*.0018+sliding*.90)/grip;
+  if(v<.01){r.yawRate=0;r.courseAngle=r.yaw;r.drift=0}
+  const cornerScale=1-.63*sliding;
+  const velocityTurn=clamp((r.yaw+(.38+.68*sliding)*wheelAngle*Math.min(1,v/5)-r.courseAngle)/gripTime,
+    -yawLimit*cornerScale,yawLimit*cornerScale);
   r.courseAngle+=velocityTurn*dt;
   r.slip=r.yaw-r.courseAngle;
-  r.yaw-=r.slip*(1-Math.exp(-dt*(handbrake?.42:2.25)));
+  const selfAlign=(2.25*(1-sliding)+.24*sliding)*(opposite?1.38:1);
+  r.yaw-=r.slip*(1-Math.exp(-dt*selfAlign));
+  r.slip=r.yaw-r.courseAngle;
   r.lateral=velocityTurn*v;
   r.rollRate+=((-.00295*r.lateral-r.roll)*78-11*r.rollRate)*dt;
   r.roll+=r.rollRate*dt;
@@ -186,10 +217,12 @@ function drive(r,keys,dt){
   const delta=sample(r.road,r.z).angle-pt.angle;
   r.yaw=clamp(r.yaw-delta,-1.23,1.23);
   r.courseAngle=clamp(r.courseAngle-delta,-1.22,1.22);
+  r.slip=r.yaw-r.courseAngle;
   // A deep bank arrests sideways travel if the car passes between trunks.
   if(Math.abs(r.x)>track.width+4.4){
     r.x=Math.sign(r.x)*(track.width+4.4);
     r.courseAngle*=Math.exp(-dt*5);r.yaw*=Math.exp(-dt*4);
+    r.slip=r.yaw-r.courseAngle;
   }
   while(r.first<r.objects.length && r.objects[r.first].z<r.z-2)r.first++;
   for(let i=r.first;i<r.objects.length && r.objects[i].z<r.z+2.5;i++){

@@ -121,6 +121,50 @@ test('Tyre slip increases on the handbrake and decays when released',()=>{
   for(let i=0;i<7;i++)tick(r);
   assert.ok(Math.abs(r.slip)<slip*.5);
 });
+test('Rear-wheel drive produces power oversteer, with more slip on ice',()=>{
+  function powered(map,car,gas){
+    const r=sim.createRace(map,car);r.phase='run';r.speed=12;
+    for(let i=0;i<8;i++)tick(r,gas?'KeyW':'','KeyD');
+    return r;
+  }
+  const coasting=powered(0,1,false),snow=powered(0,1,true),ice=powered(1,1,true);
+  assert.ok(snow.drift>.25 && snow.slip>.18);
+  assert.ok(ice.drift>snow.drift && ice.slip>snow.slip);
+  assert.ok(coasting.drift<.04 && Math.abs(coasting.slip)<.04);
+  const e34=powered(0,0,true),e39=powered(0,2,true);
+  assert.ok(e39.drift>e34.drift && e39.slip>e34.slip);
+});
+test('A handbrake slide can be sustained on gas or caught with opposite lock',()=>{
+  const r=sim.createRace(0,1);r.phase='run';r.speed=20;r.gear=2;
+  for(let i=0;i<5;i++)tick(r,'KeyD','Space');
+  assert.ok(r.drift>.85 && r.slip>.18);
+  assert.ok(r.yaw>r.courseAngle && r.courseAngle>0);
+  const sustaining={...r},coasting={...r},opposite={...r};
+  for(let i=0;i<5;i++){
+    tick(sustaining,'KeyW');tick(coasting);tick(opposite,'KeyW','KeyA');
+  }
+  assert.ok(sustaining.drift>.45 && sustaining.slip>r.slip);
+  assert.ok(coasting.drift<sustaining.drift && Math.abs(coasting.slip)<sustaining.slip);
+  assert.ok(opposite.yawRate<0 && opposite.roadWheel<0);
+  // Opposite lock corrects the nose while velocity still carries right.
+  assert.ok(opposite.courseAngle>0 && opposite.slip<sustaining.slip);
+  assert.ok(Math.abs(opposite.slip-(opposite.yaw-opposite.courseAngle))<1e-10);
+});
+test('Handbrake alone does not invent a slide on a straight road',()=>{
+  const r=sim.createRace(1,1);r.phase='run';r.speed=20;r.gear=2;
+  for(let i=0;i<7;i++)tick(r,'Space');
+  assert.equal(r.drift,0);assert.equal(r.slip,0);assert.equal(r.x,0);
+  assert.ok(r.speed<20 && r.speed>0);
+});
+test('The same drift inputs mirror left and right',()=>{
+  const right=sim.createRace(0,1);right.phase='run';right.speed=20;right.gear=2;
+  const left={...right};
+  for(let i=0;i<4;i++){tick(right,'KeyD','Space');tick(left,'KeyA','Space')}
+  assert.ok(right.drift>.8);
+  assert.ok(Math.abs(right.drift-left.drift)<1e-10);
+  assert.ok(Math.abs(right.slip+left.slip)<1e-10);
+  assert.ok(Math.abs(right.x+left.x)<1e-10);
+});
 test('Steering sensitivity affects small movements and cornering is traction limited',()=>{
   const r=sim.createRace(0,1);
   r.phase='run';r.speed=22;r.wheel=.35;

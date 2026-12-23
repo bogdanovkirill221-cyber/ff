@@ -4,7 +4,7 @@
 @font-face{font-family:Race;src:url(assets/russo-one-cyrillic.woff2);unicode-range:U+0400-052f}
 @font-face{font-family:Tall;src:url(assets/oswald-latin.woff2)}
 @font-face{font-family:Tall;src:url(assets/oswald-cyrillic.woff2);unicode-range:U+0400-052f}
-:root{color-scheme:dark;--acid:#c0fc35;--rim:rgba(193,219,251,.25);--margin:5.2vw;--unit:min(1vw,1.9vh)}
+:root{color-scheme:dark;--acid:#d5ae79;--rim:rgba(220,207,187,.25);--margin:5.2vw;--unit:min(1vw,1.9vh)}
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;font:600 16px Mont,Arial,sans-serif;background:#060c17;color:white;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 button,input{font:inherit;color:inherit}
@@ -56,7 +56,7 @@ footer b{font:normal 1.17em Race;color:white;letter-spacing:.05em}
   .square:hover,.select:hover,.option:hover,.actions button:hover{border-color:var(--acid);color:var(--acid)}
   .select:hover img{scale:1.07}
   #profile:hover,footer button:hover{color:var(--acid)}
-  .primary:hover,.actions .accent:hover{background:#d6ff73;color:#101824;box-shadow:0 4px 34px #a9ff0033}
+  .primary:hover,.actions .accent:hover{background:#edc894;color:#17120e;box-shadow:0 4px 34px #dca66a33}
 }
 dialog{border:1px solid var(--rim);background:linear-gradient(145deg,#17283d,#080f1c);color:white;border-radius:20px;padding:0;width:min(510px,92vw);max-height:92dvh;box-shadow:0 24px 80px #02060eaa}
 dialog::backdrop{background:#020815a8;backdrop-filter:blur(7px)}
@@ -253,3 +253,52 @@ input{background:#091629;border:1px solid var(--rim);border-radius:9px;padding:1
 #thumb{clip-path:polygon(15% 43%,23% 38%,27% 32%,35% 26%,43% 26%,43% 54%,26% 62%,15% 57%)}
 #stroke{left:-417px;top:-125px;transform-origin:417px 125px;clip-path:polygon(46% 0,100% 0,100% 100%,46% 100%)}
 #print:after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 32px 36px at var(--tip-x) var(--tip-y),#130e10ae,transparent),radial-gradient(ellipse 40px 30px at 42px 266px,#130e10bf,transparent)}
+
+/* Cold-weather simulator presentation: an understated, readable
+   interface with low contrast panels and warm backlit instruments. */
+#cover{
+  background:linear-gradient(0deg,#090a0d 0%,rgba(9,10,13,.92) 12%,transparent 42%),
+    linear-gradient(90deg,rgba(8,9,10,.78),rgba(8,9,10,.20) 65%),
+    linear-gradient(#090a0bb5,transparent 30%),url(assets/rally.webp) 50% 33%/cover;
+}
+.brand{font-family:Mont,Arial,sans-serif;font-style:normal;font-weight:750;letter-spacing:.055em;transform:none;font-size:calc(1.7 * var(--unit))}
+.headline h1{transform:none;font-style:normal;letter-spacing:-.025em;font-size:calc(8.35 * var(--unit));filter:drop-shadow(0 5px 25px #000b)}
+.headline h1 span{color:#e8c99e;font-size:1.04em}
+.weather{letter-spacing:.04em}
+.select{background:linear-gradient(112deg,#222222e5,#101216dc);border-color:#e4d4ba32}
+.select strong{font-family:Mont,Arial,sans-serif;font-weight:700;letter-spacing:-.025em}
+.primary{font-family:Mont,Arial,sans-serif;font-weight:800;font-style:normal;font-size:calc(2.4 * var(--unit));letter-spacing:.02em;box-shadow:inset 0 1px #fff5,0 6px 25px #d1a96a16}
+.speedmarks{opacity:.22;background:repeating-linear-gradient(110deg,transparent 0 12%,#38230f38 12% 21%)}
+dialog{background:linear-gradient(145deg,#1d2024,#0d0e10)}
+.option{background:#191b20}
+#play{--hudText:#e9e7e2;--hudBorder:#f1e7d34d}
+#hud{color:var(--hudText)}
+.timer{background:linear-gradient(90deg,#0b0c0e80,transparent);padding:.25em 0;min-width:15vw}
+.timer b{font:500 1.36em Mont,Arial,sans-serif;letter-spacing:.01em;width:5.25em}
+.timer span{color:#d8d6cf;font-weight:500;letter-spacing:.02em}
+.timer div{height:2px;background:#d3d5d137;margin-top:.7em}
+#progress{background:#d6ac72}
+#guide{font-weight:550;gap:.45em}
+#guide svg{color:#e7e5df;stroke-width:1.55}
+#guide small{font-weight:450;color:#d4d0c8}
+#guide.slow svg,#guide.slow small{color:#ffc079}
+.right .square{background:#090a0c68;border-color:var(--hudBorder);font-weight:400}
+.right .square svg{stroke-width:1.55}
+#light{color:#e7dbb8}#light.blue{color:#bbd7ff}
+#speedometer{font:500 clamp(11px,1.15vw,19px) Mont,Arial,sans-serif;gap:.62em;text-shadow:0 1px 5px #000}
+#gear{border:1px solid #e8cfaa80;border-radius:50%;background:#10101076;color:#efdbc1;min-width:1.85em;height:1.85em;display:inline-flex;align-items:center;justify-content:center;padding:0;text-shadow:0 1px 4px #000;font-style:normal}
+#kmh{font:400 2.85em Mont,Arial,sans-serif;letter-spacing:-.07em;font-variant-numeric:tabular-nums}
+#notice{font-weight:500;color:#f0e9dd;background:#090a0c88;border:1px solid #dfd6c526}
+@media(any-pointer:coarse),(max-width:720px){
+  #touch button{background:linear-gradient(160deg,#2c2a2770,#090a0c9e);border-color:#d4c2a765;border-radius:17px;font-weight:600;box-shadow:inset 0 1px #fff1,0 3px 8px #0003}
+  #touch #gas{background:linear-gradient(155deg,#b99a625c,#362a177c);color:#fff0d6;border-color:#e2bf8e91}
+  #touch button.down,#touch #gas.down{background:#d8ba8d;color:#18120b;border-color:#f1d8ae}
+  #touch #brake.down,#touch #hand.down{background:#98472f;color:#fff4e8;border-color:#e8b99a}
+  #kmh{font-size:2.55em}
+  #speedometer{font-size:clamp(10px,1.45vw,18px)}
+  .timer b{font-size:1.25em}
+}
+@media(max-aspect-ratio:9/10){.headline h1{font-size:clamp(42px,11vw,70px)}.primary{font-size:clamp(18px,5vw,25px)}}
+
+@media(max-aspect-ratio:9/10){.brand{font-size:clamp(12px,4vw,20px)}}
+@media(max-height:500px) and (min-aspect-ratio:1/1){.brand{font-size:clamp(12px,4vh,20px)}.primary{font-size:clamp(15px,4.7vh,25px)}}

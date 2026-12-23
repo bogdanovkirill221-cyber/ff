@@ -28,7 +28,7 @@ const World=(()=>{
     flat in int material;
     uniform sampler2D roadTex, branches, pines, banner, finishTex;
     uniform vec3 fog, moon;
-    uniform float highBeam,seconds,iceCover,fogDensity;
+    uniform float highBeam,seconds,iceCover,fogDensity,night;
     uniform vec3 eye;
     uniform vec3 lamps[4];
     out vec4 pixel;
@@ -50,16 +50,19 @@ const World=(()=>{
         float detail=1.-smoothstep(42.,105.,distanceToCar);
         float v=uv.y+.012*sin(uv.y*3.1);
         float u=uv.x+.0035*sin(uv.y*6.)+.005*cos(uv.y*2.);
-        float outside=smoothstep(.285,.35,abs(uv.x-.5));
+        float outside=smoothstep(.30,.39,abs(uv.x-.5));
         vec3 road=texture(roadTex,vec2(clamp(u,.015,.985),v)).rgb;
         float fine=texture(roadTex,ground*.38).g;
         float broad=texture(roadTex,ground*.053).g;
         float bank=texture(roadTex,vec2(.045+.055*fract(ground.x*.37),ground.y*.27)).g;
         float grain=mix(fine,.73,1.-detail);
-        float snow=mix(road.g,bank,outside)+.42*(grain-.71)+.24*(broad-.72);
+        float snow=mix(road.g,bank,outside)+.32*(grain-.71)+.22*(broad-.72);
+        // A cover of loose white powder softens the photographed grit. The
+        // packed tracks remain distinct, the rest no longer looks like asphalt.
+        snow=mix(snow,.82+.22*(broad-.72)+.16*(fine-.70),.26+.26*outside);
         // Uneven ruts collect grey, compressed snow. Their edges retain a
         // lighter ridge, with broken tread marks rather than painted stripes.
-        float rut=abs(abs(u-.5)-.061);
+        float rut=abs(abs(u-.5)-.075);
         float polished=(1.-smoothstep(.009,.028,rut))*(1.-outside);
         float ridge=smoothstep(.012,.029,rut)*(1.-smoothstep(.032,.050,rut))*(1.-outside);
         float tread=(1.-smoothstep(.18,.48,abs(fract(v*79.+u*21.)-.5)))*detail*polished;
@@ -67,10 +70,13 @@ const World=(()=>{
         if(n.y<0.)n=-n;
         vec2 bump=vec2(texture(roadTex,ground*.38+vec2(.019,0.)).g-fine,
           texture(roadTex,ground*.38+vec2(0.,.019)).g-fine);
-        vec3 snowNormal=normalize(n+vec3(bump.x,0.,bump.y)*mix(1.6,.65,iceCover)*detail);
-        float slopeLight=clamp(.65+n.y*.31-.12*n.x+.095*n.z,.46,1.10);
+        vec3 snowNormal=normalize(mix(n,vec3(0.,1.,0.),outside*.63)+vec3(bump.x,0.,bump.y)*mix(1.6,.65,iceCover)*detail);
+        // Vertex tint supplies the broad snowbank relief. Limit flat
+        // triangle-normal contrast so a curved bank doesn't look polygonal.
+        float slopeLight=clamp(.87+n.y*.13-.055*n.x+.038*n.z,.73,1.08);
         base*=clamp((snow-.48)*1.32+.51,.20,1.10)*slopeLight;
-        base*=mix(vec3(.94,.98,1.03),vec3(.85,.96,1.08),iceCover*.55);
+        base*=mix(vec3(.98,.99,1.01),vec3(.85,.96,1.08),iceCover*.55);
+        base=mix(base,vec3(dot(base,vec3(.299,.587,.114))),night*.45);
         // Scuffed, wind-polished ice has irregular edges and a directional
         // reflection. The more exposed lake has much larger glazed patches.
         float glaze=smoothstep(.62,.79,broad+.045*sin(ground.y*.8+ground.x*2.7));
@@ -79,7 +85,7 @@ const World=(()=>{
         // Lake ice is a darker, smoother material, visible as broken
         // blue-grey patches amid the snow rather than a uniform blue road.
         float icePatch=glaze*(.38+.62*polished)*iceCover*(1.-outside);
-        base=mix(base,vec3(.42,.55,.66)*(.76+.24*grain),icePatch*.69);
+        base=mix(base,vec3(.52,.63,.71)*(.76+.24*grain),icePatch*.43);
         reflected=reflect(normalize(pos),snowNormal);
         fresnel=pow(1.-clamp(dot(snowNormal,-normalize(pos)),0.,1.),4.);
         base*=1.-reflectance*.27;
@@ -98,6 +104,8 @@ const World=(()=>{
         // Cool shadows in the needles, bright neutral snow on upper boughs.
         float snowcap=smoothstep(.28,.65,max(leaf.r,max(leaf.g,leaf.b)));
         float face=.82+.18*abs(dot(n,normalize(vec3(-.6,.72,.28))));
+        vec3 neutral=mix(vec3(dot(leaf,vec3(.299,.587,.114))),leaf,.32);
+        leaf=mix(leaf,neutral*vec3(.98,1.00,.91),night);
         base*=leaf*face*mix(vec3(.86,.95,1.06),vec3(1.15,1.13,1.10),snowcap);
       }else if(material==3){
         float grain=hash(floor(uv*vec2(25.,3.)));
@@ -127,17 +135,31 @@ const World=(()=>{
       float beam=cone*(1.-smoothstep(4.,reach,distanceToCar));
       float cutoff=smoothstep(.6,9.,depth);
       beam*=(.73+.43*centre)*mix(.21,1.,cutoff)*(1.-.7*smoothstep(.34,.75,moon.r));
-      light+=beam*mix(vec3(1.07,1.00,.85),vec3(1.03,1.08,1.15),highBeam);
+      light+=beam*mix(vec3(1.20,1.03,.82),vec3(1.08,1.09,1.06),highBeam);
+      light*=mix(vec3(1.),vec3(.98,.91,.83),night*.25);
       if(material==1||material==2||material==3){
         light+=moon*.13*(1.-smoothstep(0.,85.,distanceToCar));
       }
-      vec3 spec=vec3(0.);
+      vec3 spec=vec3(0.),air=vec3(0.);
+      vec3 ray=pos/max(distanceToCar,.01);
       for(int i=0;i<4;i++){
         vec3 delta=lamps[i]-pos;
         float dist2=dot(delta,delta);
-        float pool=max(0.,1.-dist2/380.);
-        vec3 lamp=vec3(1.,.656,.338);
-        light+=lamp*pool*pool*clamp(delta.y*.18,.18,1.)*1.03;
+        float pool=max(0.,1.-dist2/420.);
+        vec3 lamp=mix(vec3(1.,.70,.41),vec3(1.,.57,.23),night);
+        light+=lamp*pool*pool*clamp(delta.y*.18,.16,1.)*mix(1.03,1.42,night);
+        // Analytic scattering along the camera ray, limited to lamps in front
+        // of the surface. The warm cloud belongs to the world, not a HUD flare.
+        if(night>.5 && lamps[i].y>-100.){
+          float along=dot(lamps[i],ray);
+          if(along>0. && along<distanceToCar+5.){
+            vec3 perpendicular=lamps[i]-ray*along;
+            float rayD2=dot(perpendicular,perpendicular);
+            float visible=smoothstep(0.,9.,along)*(1.-smoothstep(distanceToCar-5.,distanceToCar+5.,along));
+            float scatter=exp(-rayD2*.027)*visible/(1.+along*along*.00012);
+            air+=lamp*scatter*.205;
+          }
+        }
         if(material==0){
           float glint=clamp(dot(normalize(delta),reflected),0.,1.);
           float stripe=pow(glint,18.)*.55+1.65*pow(glint,mix(50.,110.,iceCover));
@@ -165,6 +187,10 @@ const World=(()=>{
       float groundFog=mix(1.15,.72,smoothstep(-1.,8.,pos.y));
       float haze=1.-exp(-fogDensity*groundFog*(distanceToCar*.0085+distanceToCar*distanceToCar*.000047));
       rgb=mix(rgb,fog,haze);
+      rgb+=air*(1.-.37*haze);
+      // Soft film curve keeps the white snow, orange bulbs and black forest
+      // in the same frame, without clipping out the texture.
+      rgb=rgb/(vec3(1.)+max(vec3(0.),rgb-.77)*.42);
       pixel=vec4(rgb,1.);
     }`;
   const screen=`#version 300 es
@@ -216,7 +242,7 @@ const World=(()=>{
         +.28*Math.sin(z*.09+x*.52)+.19*Math.sin(z*2.2+x*1.81);
       if(edge<-.45)return -.034*rut+.005*hills+.022*Math.cos(1.4*x);
       const bank=clamp((edge+.45)*1.26,0,1);
-      const crest=.55+.19*hills+.13*Math.cos(z*.19+x*.18);
+      const crest=.74+.25*hills+.18*Math.cos(z*.19+x*.18);
       const drift=crest*Math.sin(bank*Math.PI*.5)*(1-clamp((edge-1.2)*.40,0,1));
       const rough=clamp(edge*.31,0,1)*(.19*hills+.33);
       const rise=r.id===2&&x>0?Math.max(0,edge-3)*(.32+.2*Math.cos(z*.035)):0;
@@ -235,7 +261,10 @@ const World=(()=>{
           // Soft contact shadows and occlusion at the base of each tree.
           for(const tree of nearTrees){
             const dx=x-tree.x,dz=z-tree.z;
-            if(Math.abs(dx)+Math.abs(dz)<6)shade*=1-.8*Math.exp(-dx*dx*.55-dz*dz*.48);
+            if(Math.abs(dx)+Math.abs(dz)<6)shade*=1-.76*Math.exp(-dx*dx*.50-dz*dz*.44);
+            if(r.id===0&&Math.abs(dx)<6&&Math.abs(dz)<5){
+              shade*=1-.18*Math.exp(-((dx-.33*dz)**2)*.22-dz*dz*.12);
+            }
             // Soft, elongated snow shadows from the low mountain sun.
             if(r.id===2&&dx>0&&dx<8&&Math.abs(dz+dx*.5)<2.8){
               const off=dz+dx*.5,fade=1-dx/8;
@@ -245,7 +274,7 @@ const World=(()=>{
           const slope=(relief(z,u+.2)-relief(z,u-.2))/.4;
           shade*=clamp(1+.22*slope*Math.sign(u),.68,1.24);
         }
-        return [world(z,u,relief(z,u)),.5+.304*x/width,-z/21,[shade,shade,shade],0];
+        return [world(z,u,relief(z,u)),.5+.385*x/width,-z/17,[shade,shade,shade],0];
       });
     }
     let previous=row(from);
@@ -270,11 +299,11 @@ const World=(()=>{
     // Radial tiers of separate, drooping limbs around a tapered solid trunk.
     function fir(p,h,variant,close){
       const [x,y,z]=p;
-      const height=h*(.93+.14*seed()),radius=height*(.18+.08*seed());
+      const height=h*(.91+.18*seed()),radius=height*(.19+.10*seed());
       const shade=.68+seed()*.48;
       if(close){
         trunk(p,Math.min(.33,.028*height),height*.96,[.24,.19,.16],7,true);
-        const tiers=height>7?13:8;
+        const tiers=height>7?14:9;
         for(let l=0;l<tiers;l++){
           const level=l/tiers, base=(.104+.872*level)*height;
           const count=8-Math.floor(level*3);
@@ -304,7 +333,7 @@ const World=(()=>{
         const angle=a*Math.PI/2+.24+variant*.29;
         const size=radius*(close?.61:1.04);
         const dx=size*Math.cos(angle),dz=size*Math.sin(angle);
-        const floor=close?height*.16:0;
+        const floor=close?height*.09:0;
         quad([x-dx,y+height,z-dz],[x+dx,y+height,z+dz],[x+dx,y+floor,z+dz],[x-dx,y+floor,z-dz],
         [shade,shade,shade],2,variant*.25+.001,0,variant*.25+.249,1);
       }
@@ -375,7 +404,7 @@ const World=(()=>{
     const solid=program(gl,vertex,fragment),skybox=program(gl,screen,sky);
     const chunks=new Map(),textures=new Map();
     const weather=[
-      {fog:[.072,.106,.166],moon:[.20,.27,.39],day:.55,density:1.04},
+      {fog:[.040,.041,.045],moon:[.095,.108,.122],day:.30,density:1.36},
       {fog:[.12,.25,.34],moon:[.33,.45,.58],day:.91,density:1.21},
       {fog:[.61,.53,.60],moon:[.79,.72,.77],day:1,density:.77}
     ];
@@ -404,7 +433,7 @@ const World=(()=>{
       gl.uniform1i(shader.u[name],unit);
     }
     const finish=buffer(768,128);
-    finish.fillStyle='#c0fc35';finish.fillRect(0,0,768,128);
+    finish.fillStyle='#d3ab78';finish.fillRect(0,0,768,128);
     finish.fillStyle='#0c1521';finish.font='italic 72px Race';finish.textAlign='center';
     finish.fillText('ФИНИШ',384,91);
     for(let i=0;i<4;i++)for(let j=0;j<4;j++)if((i+j)%2===0){
@@ -461,7 +490,7 @@ const World=(()=>{
         buckets[cat].lineTo(px+u*length-r.yawRate*focal*.005,py+v*length+focal*.009/depth);
       }
       for(let i=0;i<4;i++){
-        ctx.strokeStyle=['#c5d6ef42','#dbe9ff77','#fff9deba','#fff9e6d9'][i];
+        ctx.strokeStyle=(r.id===0?['#a4a8b02e','#f2d4b366','#fff0d4b5','#fff5e0dc']:['#c5d6ef42','#dbe9ff77','#fff9deba','#fff9e6d9'])[i];
         ctx.lineWidth=Math.max(.60,(.00059+.00052*i)*W);
         ctx.stroke(buckets[i]);
       }
@@ -494,8 +523,8 @@ const World=(()=>{
       const depth=clamp(Math.abs(r.x)-r.track.width+.5,0,1.3);
       const eye=[pt.x+Math.cos(pt.angle)*r.x,pt.y+1.32+Math.min(.27,depth*.29),
         pt.forward-Math.sin(pt.angle)*r.x];
-      const focal=Math.min(W*.87,Math.max(W*.625,H*.77))*(1.015-.0012*r.speed);
-      const center=H*(W<H?.383:.343);
+      const focal=Math.min(W*.82,Math.max(W*.58,H*.72))*(1.015-.0012*r.speed);
+      const center=H*(W<H?.395:.385);
       const lens=[2*focal/W,2*focal/H,1-2*center/H];
       function transform(shader){
         gl.useProgram(shader.p);
@@ -526,7 +555,7 @@ const World=(()=>{
       gl.enable(gl.DEPTH_TEST);
       transform(solid);
       gl.uniform1f(solid.u.seconds,r.weatherTime);gl.uniform1f(solid.u.iceCover,r.id===1?1:0);
-      gl.uniform1f(solid.u.fogDensity,density);
+      gl.uniform1f(solid.u.fogDensity,density);gl.uniform1f(solid.u.night,r.id===0?1:0);
       gl.uniform3fv(solid.u.eye,eye);gl.uniform3fv(solid.u.moon,moon);
       gl.uniform3fv(solid.u.lamps,lights);gl.uniform1f(solid.u.highBeam,r.high?1:0);
       bind(0,'roadTex',images.road,true);bind(1,'branches',limbs);
@@ -538,7 +567,7 @@ const World=(()=>{
       // The glass layer carries optical scatter, distinct from lighting the snow.
       ctx.save();ctx.globalCompositeOperation='lighter';
       for(const [x,y,d,flare] of halos){
-        const radius=focal/d*(flare?3.5:6.7);
+        const radius=focal/d*(flare?3.5:(r.id===0?9.8:6.7));
         if(y<-radius||x<-radius||x>W+radius||y>H*.68)continue;
         ctx.save();ctx.translate(x,y);
         ctx.globalAlpha=clamp((178-d)/115,0,1)*(r.id===2?.55:1);
@@ -550,7 +579,7 @@ const World=(()=>{
           ctx.fillStyle=g;ctx.fillRect(-radius,-radius,radius*2,radius*2);
           ctx.save();ctx.scale(1.48,.028);ctx.fillRect(-radius,-radius,radius*2,radius*2);ctx.restore();
           const cone=ctx.createRadialGradient(0,radius*.61,0,0,radius*.61,radius*.8);
-          cone.addColorStop(0,'#ffd49017');cone.addColorStop(1,'#ffb25e00');
+          cone.addColorStop(0,r.id===0?'#ffc07832':'#ffd49017');cone.addColorStop(1,'#ffb25e00');
           ctx.fillStyle=cone;ctx.fillRect(-radius,0,2*radius,radius*1.4);
         }
         ctx.restore();
